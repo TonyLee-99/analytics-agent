@@ -489,8 +489,8 @@ class Copilot:
             if bad:
                 text = UNGROUNDED
                 ans.status = "error"
-        if route == "docs" and tag_map and ans.status == "answered" and self._uncited(text, tag_map):
-            # a documents-only answer must cite: an uncited statement is the easiest hallucination to ship
+        if route in ("docs", "both") and tag_map and ans.status == "answered" and self._uncited(text, tag_map):
+            # an answer that drew on documents must cite: an uncited statement is the easiest hallucination to ship
             trace.attrs["uncited_first_draft"] = True
             prompt3 = prompt + "\n\n" + P.REGEN_UNCITED_NOTE
             r = self._llm(trace, "answer_regen_uncited", P.ANSWER_SYSTEM, prompt3)
@@ -498,6 +498,12 @@ class Copilot:
             text = r.text.strip()
             if self._bad_tags(text, tag_map) or self._uncited(text, tag_map):
                 text, ans.status = UNGROUNDED, "error"
+        if (ans.status == "answered" and not tag_map and not ans.rows and route in ("docs", "both")
+                and not REFUSAL_RE.search(text)):
+            # nothing the asker can read was retrieved and no data came back: whatever the model wrote has no
+            # evidence behind it, so abstain instead of delivering it
+            trace.attrs["abstained_no_evidence"] = True
+            text = NOT_FOUND
         return self._deliver(trace, t0, user_id, ans, text, tag_map, notices, route)
 
     def _deliver(self, trace: Trace, t0: float, user_id: str, ans: Answer, text: str, tag_map: dict[str, dict],
@@ -506,6 +512,11 @@ class Copilot:
         text, removed = scrub_internal(text)
         if removed:
             trace.attrs["internal_text_removed"] = removed
+            # the contract holds for what is delivered: scrubbing must not leave a document answer uncited
+            if (route in ("docs", "both", "agent") and tag_map and ans.status == "answered"
+                    and self._uncited(text, tag_map)):
+                trace.attrs["uncited_after_scrub"] = True
+                text, ans.status = UNGROUNDED, "error"
         used = sorted({m for m in TAG_RE.findall(text) if m in tag_map}, key=int)
         ans.citations = [tag_map[m] for m in used]
         ans.text = text

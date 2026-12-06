@@ -17,6 +17,7 @@ from typing import Any
 from analytics_agent.copilot import prompts as P
 from analytics_agent.copilot.copilot import (
     DATA_END,
+    REFUSAL_RE,
     TAG_RE,
     UNGROUNDED,
     Answer,
@@ -59,9 +60,12 @@ class AgentCopilot(Copilot):
             if tool == "answer":
                 text = str(args.get("text") or "").strip()
                 bad = {m for m in TAG_RE.findall(text) if m not in tag_map}
+                evidence = bool(tag_map or ans.rows or ans.sql)
                 problem = ("cited tags that were not given: " + ", ".join(f"[S{b}]" for b in sorted(bad))) if bad \
                     else ("the answer is empty" if not text else
-                          "documents were used but no statement cites a tag" if tag_map and not ans.rows
+                          "no evidence was gathered: search the documents or query the data first, or say that "
+                          "you could not find it" if not evidence and not REFUSAL_RE.search(text) else
+                          "documents were used but no statement cites a tag" if tag_map
                           and self._uncited(text, tag_map) else "")
                 if problem and step < self.max_steps:
                     steps[-1]["rejected"] = problem
