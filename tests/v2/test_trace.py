@@ -22,6 +22,7 @@ def test_trace_fields_for_a_mixed_answer(tmp_path):
     assert {"input_tokens", "output_tokens", "cost_usd", "llm_latency_s"} <= set(t["totals"])
     raw = (tmp_path / "trace.jsonl").read_text()
     assert not any(text in raw for _, text, _ in DOCS.values())  # no document text in traces
+    assert "42 requests; see" not in raw  # nor the answer text (the question and the SQL are kept)
 
 
 def test_department_filter_outside_entitlement_is_dropped_and_noticed(tmp_path):
