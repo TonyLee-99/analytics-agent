@@ -63,4 +63,7 @@ ANSWER_PROMPT = """Question: {question}
 
 Write the answer for the analyst."""
 
+REGEN_UNCITED_NOTE = """Your previous answer made statements without citing any listed tag. Answer again: cite every
+statement taken from a document with its tag, or say in one sentence that you could not find it."""
+
 REGEN_NOTE = """Your previous answer cited tags that were not listed ({bad}). Answer again using only the listed tags."""

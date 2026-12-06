@@ -42,20 +42,24 @@ def test_gate_fails_on_degraded_recording():
     assert any("incomplete" in f for f in check(committed(), partial))
 
 
-REPLAY_IDS = ["au-q01", "au-q21", "au-q53", "cx-q23"]
-
-
-def test_pipeline_replays_from_caches(monkeypatch):
+@pytest.mark.parametrize("system", ["copilot", "docs_only"])
+def test_every_recorded_answer_replays_through_current_code(monkeypatch, system):
+    """All 135 questions go through the current pipeline (planner, compiler, guard, retrieval, output contract,
+    delivery check) from the committed LLM + SQL caches; any change in status, text or rows fails the gate.
+    A prompt change shows up as a cache miss (status error), a post-processing change as a text diff."""
     monkeypatch.setenv("AA_LLM_BACKEND", "replay")
     monkeypatch.setenv("AA_EMBED_REPLAY", "1")
-    recorded = E.load_run("copilot")
-    ask, _ = E.make_system("copilot")
+    recorded = E.load_run(system)
+    ask, _ = E.make_system(system)
     items = {q["id"]: q for q in E.load_items(n_per_set=0)}
-    for i in REPLAY_IDS:
+    diffs = []
+    for i in sorted(recorded):
         got = ask(items[i])
-        assert got["status"] == recorded[i]["status"], i
-        assert got["text"] == recorded[i]["text"], i
-        assert got["rows"] == recorded[i]["rows"], i
+        for k in ("status", "text", "rows"):
+            if got[k] != recorded[i][k]:
+                diffs.append((i, k, str(recorded[i][k])[:80], str(got[k])[:80]))
+    assert len(recorded) == len(items)
+    assert not diffs, diffs[:5]
     assert os.environ["AA_LLM_BACKEND"] == "replay"
 
 

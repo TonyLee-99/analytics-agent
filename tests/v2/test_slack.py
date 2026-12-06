@@ -192,7 +192,7 @@ def _clarify_bot(tmp_path):
             q = prompt.split("Question: ", 1)[1].split("\n", 1)[0]
             planned.append(q)
             mq = ({"metrics": ["median_days_to_close_completed"], "dimensions": [], "filters": []}
-                  if "time to close" in q else {"metrics": ["requests_created"], "dimensions": [], "filters": []})
+                  if "time to close" in q else {"metrics": ["requests"], "dimensions": [], "filters": []})
             return "```json\n" + json.dumps({"route": "sql", "search_query": "", "metric_query": mq,
                                                "metric_evidence": {}, "raw_sql": None,
                                                "departments_requested": []}) + "\n```"

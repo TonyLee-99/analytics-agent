@@ -106,13 +106,16 @@ class Retriever:
         self._bm25 = _BM25Cache()
         self.reranker = Reranker() if rerank else None
 
-    def live_allows(self, user_id: str, doc_id: str) -> tuple[bool, str]:
-        """Authoritative check against the live source and live directory."""
+    def live_allows(self, user_id: str, doc_id: str, chunk: Chunk | None = None) -> tuple[bool, str]:
+        """Authoritative check against the live source and live directory. With a chunk, its text must also
+        still be the live document's text at that span (the lagged index may hold an older version)."""
         acl = self.source.live_acl(doc_id)
         if acl is None:
             return False, "deleted_at_source"
         if not (acl & self.directory.state.principals(user_id)):
             return False, "acl_denies_live"
+        if chunk is not None and (self.source.live_text(doc_id) or "")[chunk.start:chunk.end] != chunk.text:
+            return False, "stale_text"
         return True, "ok"
 
     def search(self, user_id: str, query: str, k: int = 6) -> Retrieval:
@@ -149,7 +152,7 @@ class Retriever:
         for i in ranked:
             c = self.index.chunks[allowed[i]]
             if self.recheck:
-                ok, why = self.live_allows(user_id, c.doc_id)
+                ok, why = self.live_allows(user_id, c.doc_id, c)
                 if not ok:
                     out.dropped_by_recheck.append({"chunk_id": c.chunk_id, "doc_id": c.doc_id, "reason": why})
                     continue

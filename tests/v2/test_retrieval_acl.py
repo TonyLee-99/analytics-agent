@@ -62,3 +62,46 @@ def test_unknown_or_inactive_user_gets_nothing(tmp_path):
     _, d, s, ix = small_deployment(tmp_path)
     assert Retriever(ix, d, s).search("tom", "pothole").hits == []
     assert Retriever(ix, d, s).search("nobody", "pothole").hits == []
+
+
+def test_stale_version_dropped(tmp_path):
+    """Reviewed bug: the recheck looked only at existence and ACL, so text replaced at the source (same ACL)
+    still reached the model from the lagged index."""
+    clock, d, s, ix = small_deployment(tmp_path, lag_s=300)
+    clock.t += 5
+    old = s.docs["cdot-1"]
+    s.upsert("cdot-1", old.title, old.url, "Corrected: pothole crews now target 3 days.", old.acl)
+    ix.sync()  # inside the lag: the index still holds the old text
+    res = Retriever(ix, d, s).search("maria", "pothole crews target")
+    assert all("7 days" not in h.chunk.text for h in res.hits)
+    assert any(x["doc_id"] == "cdot-1" and x["reason"] == "stale_text" for x in res.dropped_by_recheck)
+
+
+def test_acl_only_change_does_not_block_retrieval_or_delivery(tmp_path):
+    from .helpers import mock_llm, small_copilot
+
+    cp = small_copilot(tmp_path, llm=mock_llm(answer="CDOT crews are routed in clusters [S1]."))
+    s, ix = cp.dep.source, cp.dep.index
+    s.set_acl("cdot-1", s.docs["cdot-1"].acl | {"group:all-staff"})
+    ix.sync(now=10**9)
+    a = cp.ask("maria", "pothole crews target")
+    assert a.status == "answered" and "cdot-1" in a.doc_deps
+
+
+def test_delivery_discards_when_a_document_changes_during_the_answer(tmp_path):
+    from .helpers import small_copilot
+
+    cp = small_copilot(tmp_path)
+    s = cp.dep.source
+    orig = cp.llm.complete
+
+    def edit_during_answer(system, prompt, **kw):
+        from analytics_agent.copilot import prompts as P
+
+        if system == P.ANSWER_SYSTEM:
+            old = s.docs["pub-1"]
+            s.upsert("pub-1", old.title, old.url, "Redacted.", old.acl)
+        return orig(system, prompt, **kw)
+    cp.llm.complete = edit_during_answer
+    a = cp.ask("maria", "how are potholes fixed?")
+    assert a.status == "denied" and a.trace["delivery_check"].startswith("doc_changed")

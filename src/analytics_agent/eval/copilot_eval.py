@@ -172,6 +172,8 @@ def make_system(name: str):
 
         def ask(q: dict) -> dict:
             a = cp.ask(q["user"], q["question"])
+            if a.trace.get("error_type"):  # a contained failure (model, replay miss, DB) is retried, not scored
+                raise RuntimeError(f"{a.trace['error_type']}: {a.trace.get('error')}")
             hits = [h["doc_id"] for s in a.trace.get("spans", []) if s["name"] == "retrieve" for h in s.get("hits", [])]
             return {"status": a.status, "route": a.route, "text": a.text, "citations": a.citations,
                     "retrieved_docs": hits, "sql": a.sql, "columns": a.columns, "rows": a.rows[:50],

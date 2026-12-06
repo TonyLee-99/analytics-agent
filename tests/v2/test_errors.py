@@ -1,0 +1,85 @@
+"""Reviewed bug: any exception inside Copilot.ask escaped with no reply to the user and no trace, and MCP
+reported an outage as "denied". Every failure now returns an error answer with a trace id and a trace line."""
+
+import json
+
+import pytest
+
+from analytics_agent.copilot import serving as v2
+from analytics_agent.llm.base import LLMError
+from analytics_agent.serving import mcp_server
+
+from .helpers import small_copilot
+
+
+class Boom:
+    backend, model = "mock", "mock"
+
+    def complete(self, system, prompt, *, sample=0, tag=""):
+        raise LLMError("upstream 529")
+
+
+def test_llm_failure_returns_error_answer_with_trace(tmp_path):
+    cp = small_copilot(tmp_path, llm=Boom())
+    a = cp.ask("maria", "how are potholes fixed?")
+    assert a.status == "error" and a.trace_id in a.text
+    lines = [json.loads(x) for x in (tmp_path / "trace.jsonl").read_text().splitlines()]
+    assert lines[-1]["status"] == "error" and lines[-1]["error_type"] == "LLMError"
+    assert "upstream 529" in lines[-1]["error"]
+    assert cp.cache.get("maria", "how are potholes fixed?") is None  # errors are never cached
+
+
+def test_warehouse_failure_returns_error_answer(tmp_path):
+    from .helpers import mock_llm
+
+    cp = small_copilot(tmp_path, llm=mock_llm(route="sql", metric_query={"metrics": ["requests"], "filters": []}))
+
+    def down(*a, **k):
+        raise OSError("connection refused")
+    cp.dep.warehouse.query = down
+    a = cp.ask("maria", "how many requests?")
+    assert a.status == "error"
+
+
+def test_slack_user_gets_a_reply_when_the_model_fails(tmp_path):
+    from slack_sdk import WebClient
+
+    from analytics_agent.copilot.slack_app import SlackCopilot
+    from analytics_agent.copilot.slack_emulator import SlackEmulator
+
+    emu = SlackEmulator()
+    base = emu.start()
+    try:
+        cp = small_copilot(tmp_path, llm=Boom())
+        emu.add_user("UMARIA", "maria.chen@cityops.example", "Maria")
+        core = SlackCopilot(cp, WebClient(token="xoxb-test", base_url=base), emu.team_id,
+                            feedback_path=tmp_path / "fb.jsonl", bot_user_id=emu.bot_user)
+        rec = core.handle_message(emu.team_id, {"type": "message", "channel": "D0UMARIA", "user": "UMARIA",
+                                                "text": "potholes?", "ts": "1.1"}, "Ev1")
+        assert rec["delivery"] == "error"
+        (msg,) = emu.posted
+        assert msg["kind"] == "ephemeral" and rec["trace_id"] in msg["text"]
+    finally:
+        emu.stop()
+
+
+def test_mcp_reports_errors_as_error_not_denied(tmp_path, monkeypatch):
+    v2.set_copilot(small_copilot(tmp_path, llm=Boom()))
+    try:
+        monkeypatch.setenv("AA_MCP_USER_EMAIL", "dev.patel@cityops.example")
+        out = json.loads(mcp_server.ask_copilot("potholes?"))
+        assert out["status"] == "error" and "upstream 529" not in json.dumps(out)
+        monkeypatch.delenv("AA_MCP_USER_EMAIL")
+        assert json.loads(mcp_server.ask_copilot("potholes?"))["status"] == "denied"
+    finally:
+        v2.set_copilot(None)
+
+
+@pytest.mark.parametrize("exc", [RuntimeError("bug"), KeyError("x")])
+def test_any_exception_is_contained(tmp_path, exc):
+    cp = small_copilot(tmp_path)
+
+    def broken(*a, **k):
+        raise exc
+    cp.dep.retriever.search = broken
+    assert cp.ask("maria", "how are potholes fixed?").status == "error"

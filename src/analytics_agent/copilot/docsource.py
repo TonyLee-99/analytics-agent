@@ -114,3 +114,7 @@ class DocSource:
     def live_version(self, doc_id: str) -> int | None:
         d = self.docs.get(doc_id)
         return d.version if d else None
+
+    def live_text(self, doc_id: str) -> str | None:
+        d = self.docs.get(doc_id)
+        return d.text if d else None

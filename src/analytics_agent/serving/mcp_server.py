@@ -10,11 +10,14 @@ v2 tools (Chicago 311 copilot; identity fixed by AA_MCP_USER_EMAIL, never a tool
 from __future__ import annotations
 
 import json
+import logging
 import os
 
 from mcp.server.mcpserver import MCPServer
 
 from analytics_agent.serving import service
+
+log = logging.getLogger(__name__)
 
 server = MCPServer(
     name="analytics-warehouse",
@@ -44,6 +47,19 @@ def describe_table(table: str, db_id: str = "olist") -> str:
     return service.describe_table(table, db_id)
 
 
+def _call(fn) -> str:
+    """Identity problems are refusals; anything else is an error, reported without internal detail."""
+    from analytics_agent.copilot.identity import IdentityError
+
+    try:
+        return json.dumps(fn(), default=str)
+    except (IdentityError, PermissionError) as e:
+        return json.dumps({"status": "denied", "error": str(e)})
+    except Exception as e:  # noqa: BLE001 - an outage must not look like "not authorised"
+        log.exception("mcp tool failed")
+        return json.dumps({"status": "error", "error": f"internal error ({type(e).__name__}); see server logs"})
+
+
 def _mcp_identity() -> str:
     email = os.environ.get("AA_MCP_USER_EMAIL", "")
     if not email:
@@ -58,10 +74,7 @@ def ask_copilot(question: str) -> str:
     (doc_id, url, character span), notices (e.g. departments you cannot see), sql, rows, trace_id."""
     from analytics_agent.copilot import serving as v2
 
-    try:
-        return json.dumps(v2.ask_as_email(_mcp_identity(), question), default=str)
-    except Exception as e:  # noqa: BLE001 - identity errors become a refusal, not a crash
-        return json.dumps({"status": "denied", "error": str(e)})
+    return _call(lambda: v2.ask_as_email(_mcp_identity(), question))
 
 
 @server.tool()
@@ -69,10 +82,7 @@ def search_documents(query: str, k: int = 5) -> str:
     """Search City documents the configured user may read (ACL-filtered, rechecked). JSON list of chunks."""
     from analytics_agent.copilot import serving as v2
 
-    try:
-        return json.dumps(v2.search_as_email(_mcp_identity(), query, k))
-    except Exception as e:  # noqa: BLE001
-        return json.dumps({"status": "denied", "error": str(e)})
+    return _call(lambda: v2.search_as_email(_mcp_identity(), query, k))
 
 
 @server.tool()

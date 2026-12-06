@@ -118,6 +118,11 @@ class SlackCopilot:
             return rec
         text = self._continue_clarification(team_id, channel, event, slack_user, text)
         ans = self.copilot.ask(user_id, text, slack_user=slack_user)
+        if ans.status == "error":  # the asker always hears back; the text carries only the trace id
+            self.client.chat_postEphemeral(channel=channel, user=slack_user, thread_ts=thread, text=ans.text)
+            rec = {"delivery": "error", "user_id": user_id, "trace_id": ans.trace_id}
+            self.log.append(rec)
+            return rec
         if ans.status == "clarify":
             self._remember_clarification(team_id, channel, thread, slack_user, text)
         try:

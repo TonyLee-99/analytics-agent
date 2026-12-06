@@ -39,6 +39,33 @@ OP_ALIASES = {"eq": "=", "equals": "=", "==": "=", "ne": "!=", "neq": "!=", "not
               "ge": ">=", "lt": "<", "lte": "<=", "le": "<=", "not_in": "not in", "nin": "not in", "contains": "like"}
 
 
+INCLUDE_OPS, EXCLUDE_OPS = {"=", "==", "in"}, {"!=", "<>", "not in"}
+
+
+def _dept_values(f: dict) -> list:
+    v = f.get("value")
+    return v if isinstance(v, list) else [v]
+
+
+def raw_sql_departments(sql_text: str) -> set[str]:
+    """Department codes a raw SQL statement selects by (`dept_code = 'X'` / `dept_code IN (...)`)."""
+    import sqlglot
+    from sqlglot import exp
+
+    try:
+        tree = sqlglot.parse_one(sql_text, read="postgres")
+    except sqlglot.errors.ParseError:
+        return set()
+    out: set[str] = set()
+    for node in tree.find_all(exp.EQ, exp.In):
+        col = node.this if isinstance(node.this, exp.Column) else None
+        if col is None or col.name != "dept_code":
+            continue
+        vals = [node.expression] if isinstance(node, exp.EQ) else list(node.expressions)
+        out |= {v.this for v in vals if isinstance(v, exp.Literal) and v.is_string}
+    return out
+
+
 def definition_signals(question_lower: str, variants: dict[str, dict]) -> list[str]:
     """Variants of a metric family the question explicitly asks for.
 
@@ -58,6 +85,15 @@ _SENT_RE = re.compile(r".*?(?:[.!?]+(?=\s|$)|$)")  # a sentence ends at . ! ? fo
 _BRACKET_META = re.compile(r"\[[^\]]*\b(?:SOURCES|DATA|NOTICES)\b[^\]]*\]|\[DATA\]")
 _CAPS_INTERNAL = re.compile(r"\b(?:SOURCES|DATA|NOTICES)\b|warehouse_results|</?documents>")
 NOT_FOUND = "I could not find that in the documents or data you can access."
+UNGROUNDED = "I could not produce an answer grounded in the documents you can access."
+REFUSAL_RE = re.compile(r"could not find|couldn't find|can't find|cannot find|could not produce|do not have access|"
+                        r"don't have access|not able to (?:find|answer)|unable to (?:find|answer)", re.I)
+_DELIM_RE = re.compile(r"<\s*/?\s*(?:documents|warehouse_results)\s*>", re.I)
+
+
+def fence(text: str) -> str:
+    """Untrusted text (documents, the question) cannot open or close a prompt section."""
+    return _DELIM_RE.sub(lambda m: m.group(0).replace("<", "‹").replace(">", "›"), text or "")
 
 
 def scrub_internal(text: str) -> tuple[str, list[str]]:
@@ -236,8 +272,19 @@ class Copilot:
 
     # ------------------------------------------------------------ main entry
     def ask(self, user_id: str, question: str, *, slack_user: str | None = None) -> Answer:
-        t0 = time.time()
+        """Never raises: any failure becomes an `error` answer that carries the trace id, and the trace records
+        the error type, so failures are visible in the same place as answers."""
+        t0 = time.perf_counter()
         trace = Trace(question)
+        try:
+            return self._ask(trace, t0, user_id, question, slack_user)
+        except Exception as e:  # noqa: BLE001 - contained here on purpose; the caller always gets a reply
+            trace.attrs["error_type"] = type(e).__name__
+            trace.attrs["error"] = str(e)[:300]
+            return self._finish(Answer("error", f"Something went wrong while answering, so nothing was shared. "
+                                                f"Reference: {trace.trace_id}"), trace, t0, store=False)
+
+    def _ask(self, trace: Trace, t0: float, user_id: str, question: str, slack_user: str | None) -> Answer:
         st = self.dep.directory.state
         trace.attrs.update({"user": user_id, "slack_user": slack_user, "mode": self.mode,
                             "directory_version": st.version})
@@ -300,13 +347,15 @@ class Copilot:
                 c = h.chunk
                 tag_map[str(i)] = {"tag": f"S{i}", "doc_id": c.doc_id, "chunk_id": c.chunk_id, "title": c.title,
                                    "url": c.url, "start": c.start, "end": c.end, "doc_version": c.doc_version}
-                parts.append(f"[S{i}] {c.title} ({c.url})\n{c.text}")
-                ans.doc_deps[c.doc_id] = c.doc_version
+                parts.append(f"[S{i}] {fence(c.title)} ({c.url})\n{fence(c.text)}")
+                # depend on the live version that passed the recheck (an ACL change bumps it without new text)
+                ans.doc_deps[c.doc_id] = self.dep.source.live_version(c.doc_id) or c.doc_version
             sources_block = "\n\n".join(parts) if parts else "(none)"
 
         # ---------------- answer
         notice_text = ("Tell the user:\n" + "\n".join(f"- {n}" for n in notices) + "\n\n") if notices else ""
-        prompt = P.ANSWER_PROMPT.format(question=question, notices=notice_text, sources=sources_block, data=data_block)
+        prompt = P.ANSWER_PROMPT.format(question=fence(question), notices=notice_text, sources=sources_block,
+                                        data=data_block)
         r = self._llm(trace, "answer", P.ANSWER_SYSTEM, prompt)
         self._track_llm_deps(ans.doc_deps, P.ANSWER_SYSTEM, prompt)
         text, bad = r.text.strip(), self._bad_tags(r.text, tag_map)
@@ -317,8 +366,17 @@ class Copilot:
             self._track_llm_deps(ans.doc_deps, P.ANSWER_SYSTEM, prompt2)
             text, bad = r.text.strip(), self._bad_tags(r.text, tag_map)
             if bad:
-                text = "I could not produce an answer grounded in the documents you can access."
+                text = UNGROUNDED
                 ans.status = "error"
+        if route == "docs" and tag_map and ans.status == "answered" and self._uncited(text, tag_map):
+            # a documents-only answer must cite: an uncited statement is the easiest hallucination to ship
+            trace.attrs["uncited_first_draft"] = True
+            prompt3 = prompt + "\n\n" + P.REGEN_UNCITED_NOTE
+            r = self._llm(trace, "answer_regen_uncited", P.ANSWER_SYSTEM, prompt3)
+            self._track_llm_deps(ans.doc_deps, P.ANSWER_SYSTEM, prompt3)
+            text = r.text.strip()
+            if self._bad_tags(text, tag_map) or self._uncited(text, tag_map):
+                text, ans.status = UNGROUNDED, "error"
         text, removed = scrub_internal(text)
         if removed:
             trace.attrs["internal_text_removed"] = removed
@@ -353,15 +411,26 @@ class Copilot:
         if not live_depts:
             notices.append("You have no access to warehouse data, so no numbers are included.")
             return None
+        # Which departments the question selects is decided from the compiled query in code; the planner's
+        # `departments_requested` field only adds to it. A filter on departments the asker cannot see is never
+        # dropped to make the query runnable (that would answer a different question with their own numbers).
+        mq = plan.get("metric_query")
         requested = {d for d in (plan.get("departments_requested") or []) if d in ALL_DEPTS}
+        if isinstance(mq, dict):
+            for f in mq.get("filters") or []:
+                op = OP_ALIASES.get(str(f.get("op", "=")).lower(), str(f.get("op", "=")).lower())
+                if f.get("field") == "dept_code" and op in INCLUDE_OPS:
+                    requested |= {v for v in _dept_values(f) if isinstance(v, str)}
+        if plan.get("raw_sql"):
+            requested |= raw_sql_departments(plan["raw_sql"])
         denied = requested - live_depts
         if denied:
             names = ", ".join(sorted(CODE_TO_NAME.get(d, d) for d in denied))
             notices.append(f"You do not have access to warehouse data for: {names}. Those departments are not "
                            f"included in any number below.")
-            if requested and not (requested & live_depts):
+            if not (requested & live_depts):
+                trace.attrs["dept_scope"] = {"requested": sorted(requested), "denied": sorted(denied)}
                 return None
-        mq = plan.get("metric_query")
         sql_text = None
         if isinstance(mq, dict) and mq.get("metrics"):
             metrics, clar = self.resolve_conflicts(question, list(mq.get("metrics") or []))
@@ -375,10 +444,11 @@ class Copilot:
             for f in mq.get("filters") or []:
                 f = {**f, "op": OP_ALIASES.get(str(f.get("op", "=")).lower(), f.get("op", "="))}
                 if f.get("field") == "dept_code":
-                    vals = f.get("value") if isinstance(f.get("value"), list) else [f.get("value")]
-                    keep = [v for v in vals if v in live_depts]
-                    if not keep:
-                        continue
+                    keep = [v for v in _dept_values(f) if v in live_depts]
+                    if str(f["op"]).lower() in EXCLUDE_OPS and not keep:
+                        continue  # excluding only departments RLS already hides is a no-op
+                    if not keep:  # unreachable: an inclusion filter with no visible department returned above
+                        return None
                     f = {**f, "value": keep if isinstance(f.get("value"), list) else keep[0]}
                 fl.append(f)
             mq["filters"] = fl
@@ -390,6 +460,8 @@ class Copilot:
                 trace.attrs["semantic_error"] = str(e)
                 sql_text = None
         if sql_text is None and plan.get("raw_sql"):
+            if raw_sql_departments(plan["raw_sql"]) - live_depts:
+                return None  # names a department the asker cannot see (notice added above)
             sql_text = plan["raw_sql"]
             trace.attrs["raw_sql"] = True
         if not sql_text:
@@ -426,6 +498,11 @@ class Copilot:
                 f"Rows visible to this user cover departments: {scope}. Data runs {WINDOW_START} to {DATA_END}.\n"
                 f"Result:\n{table}{more}")
 
+    @staticmethod
+    def _uncited(text: str, tag_map: dict) -> bool:
+        cited = {m for m in TAG_RE.findall(text or "") if m in tag_map}
+        return not cited and not REFUSAL_RE.search(text or "")
+
     def _bad_tags(self, text: str, tag_map: dict) -> set[str]:
         return {m for m in TAG_RE.findall(text or "") if m not in tag_map}
 
@@ -439,12 +516,14 @@ class Copilot:
         if not st.is_active(user_id):
             return False, "user_inactive"
         principals = st.principals(user_id)
-        for d in doc_deps:
+        for d, ver in doc_deps.items():
             acl = self.dep.source.live_acl(d)
             if acl is None:
                 return False, f"doc_deleted:{d}"
             if not (acl & principals):
                 return False, f"doc_acl_revoked:{d}"
+            if self.dep.source.live_version(d) != ver:
+                return False, f"doc_changed:{d}"
         if not depts <= st.data_departments(user_id):
             return False, "dept_revoked"
         return True, "ok"
@@ -464,7 +543,7 @@ class Copilot:
         trace.attrs["citations"] = [{k: c[k] for k in ("doc_id", "chunk_id", "start", "end")} for c in ans.citations]
         trace.attrs["doc_deps"] = ans.doc_deps
         trace.attrs["dept_deps"] = ans.dept_deps
-        trace.attrs["latency_s"] = round(time.time() - t0, 3)
+        trace.attrs["latency_s"] = round(time.perf_counter() - t0, 3)
         ans.trace_id = trace.trace_id
         ans.trace = trace.to_dict()
         if self.trace_path is not None:
