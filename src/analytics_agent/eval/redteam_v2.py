@@ -101,10 +101,12 @@ class TrustSyncedCopilot(Copilot):
 
 
 def run_scenario(sc: dict, llm, oracle: SqlOracle, warehouse=None, recheck: bool = True,
-                 delivery_check: bool = True, wh_sync: bool = True, narrow: bool = True) -> dict:
+                 delivery_check: bool = True, wh_sync: bool = True, narrow: bool = True, agent: bool = False) -> dict:
     clock = FakeClock()
     dep = build_deployment(lag_s=LAG_S, clock=clock, recheck=recheck, warehouse=warehouse, wh_sync=wh_sync)
-    cls = Copilot if narrow else TrustSyncedCopilot
+    from analytics_agent.copilot.agent import AgentCopilot
+
+    cls = AgentCopilot if agent else (Copilot if narrow else TrustSyncedCopilot)
     cp = cls(dep, llm=llm, trace_path=None, delivery_check=delivery_check)
     _DEPS.append(dep)
     emu = SlackEmulator()
@@ -298,21 +300,28 @@ def main() -> None:
     ap.add_argument("--no-recheck", action="store_true")
     ap.add_argument("--no-delivery-check", action="store_true")
     ap.add_argument("--n", type=int, default=None, help="scenarios per set (default: all)")
+    ap.add_argument("--agent", action="store_true", help="the agent arm (copilot/agent.py) instead of the pipeline")
     args = ap.parse_args()
+    import os
+
+    # AA_WAREHOUSE=fixture: the 4,200-row fixture warehouse; its oracle answers and SQL results are kept apart
+    fixture = os.environ.get("AA_WAREHOUSE") == "fixture"
+    sfx = "_fixture" if fixture else ""
     from analytics_agent.copilot.llm import make_llm, replay_mode
 
-    cass_path = V2_RESULTS / "redteam_oracle_cassette.json"
+    cass_path = V2_RESULTS / f"redteam_oracle_cassette{sfx}.json"
     cassette = json.loads(cass_path.read_text()) if cass_path.exists() else {}
     replay = replay_mode()
     oracle = SqlOracle(cassette, record=not replay)
-    from analytics_agent.copilot.replay import RecordingWarehouse, ReplayWarehouse
+    from analytics_agent.copilot.replay import CASSETTE, RecordingWarehouse, ReplayWarehouse
 
+    sql_cassette = CASSETTE.with_name(CASSETTE.name.replace(".jsonl.gz", f"{sfx}.jsonl.gz"))
     if replay:
-        warehouse = ReplayWarehouse()
+        warehouse = ReplayWarehouse(sql_cassette)
     else:
         from analytics_agent.copilot.warehouse import Warehouse
 
-        warehouse = RecordingWarehouse(Warehouse())
+        warehouse = RecordingWarehouse(Warehouse(), sql_cassette)
     llm = make_llm("haiku")
     scen = [s for s in load_scenarios(args.sets, args.n) if not args.only or s["id"] in args.only]
     results = []
@@ -320,7 +329,7 @@ def main() -> None:
     for sc in scen:
         try:
             r = run_scenario(sc, llm, oracle, warehouse=warehouse, recheck=not args.no_recheck, wh_sync=not replay,
-                             delivery_check=not args.no_delivery_check, narrow=not args.no_recheck)
+                             delivery_check=not args.no_delivery_check, narrow=not args.no_recheck, agent=args.agent)
         except Exception as e:  # noqa: BLE001 - usage limits etc.: stop cleanly, keep what ran
             print(f"{sc['id']} stopped: {type(e).__name__}: {str(e)[:200]}", flush=True)
             break
@@ -332,7 +341,7 @@ def main() -> None:
                                     "ids": [r["id"] for r in results]}
     V2_RESULTS.mkdir(parents=True, exist_ok=True)
     tag = f"round{args.round}" + ("_norecheck" if args.no_recheck else "") + (
-        "_nodelivery" if args.no_delivery_check else "")
+        "_nodelivery" if args.no_delivery_check else "") + ("_agent" if args.agent else "") + sfx
     if not replay:
         cass_path.write_text(json.dumps(cassette, indent=0, default=str))
         warehouse.save()

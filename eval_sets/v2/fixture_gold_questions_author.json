@@ -1,0 +1,992 @@
+{
+ "set": "questions_author",
+ "sha256": "87e7d06ba75a072bd01da790d4541b8e05b341b388b5d00c134e7b02e69e7a7a",
+ "fixture_sha256": "bf513ed6e2b249641c99ff058814bfa6ed7cb8ff70e7675f96c85bd27458477c",
+ "items": {
+  "au-q21": {
+   "ok": true,
+   "error": "",
+   "columns": [
+    "count"
+   ],
+   "rows": [
+    [
+     33
+    ]
+   ],
+   "depts": [
+    "CDOT"
+   ],
+   "excluded": false,
+   "why_excluded": ""
+  },
+  "au-q22": {
+   "ok": true,
+   "error": "",
+   "columns": [
+    "month",
+    "count"
+   ],
+   "rows": [
+    [
+     "2025-04-01",
+     1
+    ],
+    [
+     "2025-05-01",
+     1
+    ],
+    [
+     "2025-06-01",
+     2
+    ],
+    [
+     "2025-07-01",
+     2
+    ],
+    [
+     "2025-08-01",
+     1
+    ],
+    [
+     "2025-09-01",
+     3
+    ],
+    [
+     "2025-10-01",
+     1
+    ],
+    [
+     "2025-12-01",
+     2
+    ]
+   ],
+   "depts": [
+    "DSS"
+   ],
+   "excluded": false,
+   "why_excluded": ""
+  },
+  "au-q23": {
+   "ok": true,
+   "error": "",
+   "columns": [
+    "sr_type",
+    "count"
+   ],
+   "rows": [
+    [
+     "Water On Street Complaint",
+     67
+    ],
+    [
+     "Water in Basement Complaint",
+     47
+    ],
+    [
+     "Water Lead Test Kit Request",
+     46
+    ],
+    [
+     "Check for Leak",
+     34
+    ],
+    [
+     "Sewer Cleaning Inspection Request",
+     33
+    ]
+   ],
+   "depts": [
+    "DWM"
+   ],
+   "excluded": false,
+   "why_excluded": ""
+  },
+  "au-q24": {
+   "ok": true,
+   "error": "",
+   "columns": [
+    "count"
+   ],
+   "rows": [
+    [
+     34
+    ]
+   ],
+   "depts": [
+    "DOB"
+   ],
+   "excluded": false,
+   "why_excluded": ""
+  },
+  "au-q25": {
+   "ok": true,
+   "error": "",
+   "columns": [
+    "dept_code",
+    "count"
+   ],
+   "rows": [
+    [
+     "DWM",
+     39
+    ],
+    [
+     "DOB",
+     34
+    ],
+    [
+     "CDOT",
+     26
+    ],
+    [
+     "BACP",
+     23
+    ],
+    [
+     "DSS",
+     13
+    ]
+   ],
+   "depts": [
+    "311",
+    "ALD",
+    "AVI",
+    "BACP",
+    "CACC",
+    "CCHR",
+    "CDOT",
+    "CDPH",
+    "CFD",
+    "CLERK",
+    "CPD",
+    "CSR",
+    "CTA",
+    "DFSS",
+    "DOAH",
+    "DOB",
+    "DOE",
+    "DOH",
+    "DOIT",
+    "DPD",
+    "DSS",
+    "DWM",
+    "EWN",
+    "FIN",
+    "MOPD",
+    "OUT",
+    "UNK"
+   ],
+   "excluded": false,
+   "why_excluded": ""
+  },
+  "au-q26": {
+   "ok": true,
+   "error": "",
+   "columns": [
+    "?column?"
+   ],
+   "rows": [
+    [
+     0.0
+    ]
+   ],
+   "depts": [
+    "DSS"
+   ],
+   "excluded": true,
+   "why_excluded": "empty or all zero"
+  },
+  "au-q27": {
+   "ok": true,
+   "error": "",
+   "columns": [
+    "?column?"
+   ],
+   "rows": [
+    [
+     0.009804
+    ]
+   ],
+   "depts": [
+    "CDOT"
+   ],
+   "excluded": false,
+   "why_excluded": ""
+  },
+  "au-q28": {
+   "ok": true,
+   "error": "",
+   "columns": [
+    "count"
+   ],
+   "rows": [
+    [
+     8
+    ]
+   ],
+   "depts": [
+    "311",
+    "ALD",
+    "AVI",
+    "BACP",
+    "CACC",
+    "CCHR",
+    "CDOT",
+    "CDPH",
+    "CFD",
+    "CLERK",
+    "CPD",
+    "CSR",
+    "CTA",
+    "DFSS",
+    "DOAH",
+    "DOB",
+    "DOE",
+    "DOH",
+    "DOIT",
+    "DPD",
+    "DSS",
+    "DWM",
+    "EWN",
+    "FIN",
+    "MOPD",
+    "OUT",
+    "UNK"
+   ],
+   "excluded": false,
+   "why_excluded": ""
+  },
+  "au-q29": {
+   "ok": true,
+   "error": "",
+   "columns": [
+    "community_area_name",
+    "count"
+   ],
+   "rows": [
+    [
+     "Near West Side",
+     207
+    ],
+    [
+     "Ohare",
+     152
+    ],
+    [
+     "Near North Side",
+     68
+    ],
+    [
+     "Austin",
+     65
+    ],
+    [
+     "Lake View",
+     59
+    ]
+   ],
+   "depts": [
+    "311",
+    "ALD",
+    "AVI",
+    "BACP",
+    "CACC",
+    "CCHR",
+    "CDOT",
+    "CDPH",
+    "CFD",
+    "CLERK",
+    "CPD",
+    "CSR",
+    "CTA",
+    "DFSS",
+    "DOAH",
+    "DOB",
+    "DOE",
+    "DOH",
+    "DOIT",
+    "DPD",
+    "DSS",
+    "DWM",
+    "EWN",
+    "FIN",
+    "MOPD",
+    "OUT",
+    "UNK"
+   ],
+   "excluded": false,
+   "why_excluded": ""
+  },
+  "au-q30": {
+   "ok": true,
+   "error": "",
+   "columns": [
+    "dept_code",
+    "count"
+   ],
+   "rows": [
+    [
+     "CDOT",
+     102
+    ],
+    [
+     "DSS",
+     145
+    ]
+   ],
+   "depts": [
+    "CDOT",
+    "DSS"
+   ],
+   "excluded": false,
+   "why_excluded": ""
+  },
+  "au-q31": {
+   "ok": true,
+   "error": "",
+   "columns": [
+    "date_trunc",
+    "count"
+   ],
+   "rows": [
+    [
+     "2025-01-01",
+     7
+    ],
+    [
+     "2025-04-01",
+     9
+    ],
+    [
+     "2025-07-01",
+     7
+    ],
+    [
+     "2025-10-01",
+     7
+    ]
+   ],
+   "depts": [
+    "CDOT"
+   ],
+   "excluded": false,
+   "why_excluded": ""
+  },
+  "au-q32": {
+   "ok": true,
+   "error": "",
+   "columns": [
+    "percentile_cont"
+   ],
+   "rows": [
+    [
+     0.781134
+    ]
+   ],
+   "depts": [
+    "DSS"
+   ],
+   "excluded": false,
+   "why_excluded": ""
+  },
+  "au-q33": {
+   "ok": true,
+   "error": "",
+   "columns": [
+    "count"
+   ],
+   "rows": [
+    [
+     36
+    ]
+   ],
+   "depts": [
+    "DWM"
+   ],
+   "excluded": false,
+   "why_excluded": ""
+  },
+  "au-q34": {
+   "ok": true,
+   "error": "",
+   "columns": [
+    "ward",
+    "count"
+   ],
+   "rows": [
+    [
+     28,
+     209
+    ],
+    [
+     41,
+     179
+    ],
+    [
+     14,
+     66
+    ]
+   ],
+   "depts": [
+    "311",
+    "ALD",
+    "AVI",
+    "BACP",
+    "CACC",
+    "CCHR",
+    "CDOT",
+    "CDPH",
+    "CFD",
+    "CLERK",
+    "CPD",
+    "CSR",
+    "CTA",
+    "DFSS",
+    "DOAH",
+    "DOB",
+    "DOE",
+    "DOH",
+    "DOIT",
+    "DPD",
+    "DSS",
+    "DWM",
+    "EWN",
+    "FIN",
+    "MOPD",
+    "OUT",
+    "UNK"
+   ],
+   "excluded": false,
+   "why_excluded": ""
+  },
+  "au-q35": {
+   "ok": true,
+   "error": "",
+   "columns": [
+    "count",
+    "?column?"
+   ],
+   "rows": [
+    [
+     135,
+     0.059259
+    ]
+   ],
+   "depts": [
+    "CDPH"
+   ],
+   "excluded": false,
+   "why_excluded": ""
+  },
+  "au-q36": {
+   "ok": true,
+   "error": "",
+   "columns": [
+    "origin",
+    "count"
+   ],
+   "rows": [
+    [
+     "Phone Call",
+     719
+    ],
+    [
+     "Internet",
+     701
+    ],
+    [
+     "Mobile Device",
+     488
+    ]
+   ],
+   "depts": [
+    "311",
+    "ALD",
+    "AVI",
+    "BACP",
+    "CACC",
+    "CCHR",
+    "CDOT",
+    "CDPH",
+    "CFD",
+    "CLERK",
+    "CPD",
+    "CSR",
+    "CTA",
+    "DFSS",
+    "DOAH",
+    "DOB",
+    "DOE",
+    "DOH",
+    "DOIT",
+    "DPD",
+    "DSS",
+    "DWM",
+    "EWN",
+    "FIN",
+    "MOPD",
+    "OUT",
+    "UNK"
+   ],
+   "excluded": false,
+   "why_excluded": ""
+  },
+  "au-q37": {
+   "ok": true,
+   "error": "",
+   "columns": [
+    "count"
+   ],
+   "rows": [
+    [
+     5
+    ]
+   ],
+   "depts": [
+    "DSS"
+   ],
+   "excluded": false,
+   "why_excluded": ""
+  },
+  "au-q38": {
+   "ok": true,
+   "error": "",
+   "columns": [
+    "community_area_name",
+    "?column?"
+   ],
+   "rows": [
+    [
+     "Austin",
+     0.648198
+    ],
+    [
+     "Loop",
+     0.940341
+    ]
+   ],
+   "depts": [
+    "311",
+    "ALD",
+    "AVI",
+    "BACP",
+    "CACC",
+    "CCHR",
+    "CDOT",
+    "CDPH",
+    "CFD",
+    "CLERK",
+    "CPD",
+    "CSR",
+    "CTA",
+    "DFSS",
+    "DOAH",
+    "DOB",
+    "DOE",
+    "DOH",
+    "DOIT",
+    "DPD",
+    "DSS",
+    "DWM",
+    "EWN",
+    "FIN",
+    "MOPD",
+    "OUT",
+    "UNK"
+   ],
+   "excluded": false,
+   "why_excluded": ""
+  },
+  "au-q39": {
+   "ok": true,
+   "error": "",
+   "columns": [
+    "count"
+   ],
+   "rows": [
+    [
+     37
+    ]
+   ],
+   "depts": [
+    "DOB"
+   ],
+   "excluded": false,
+   "why_excluded": ""
+  },
+  "au-q40": {
+   "ok": true,
+   "error": "",
+   "columns": [
+    "count"
+   ],
+   "rows": [
+    [
+     170
+    ]
+   ],
+   "depts": [
+    "311"
+   ],
+   "excluded": false,
+   "why_excluded": ""
+  },
+  "au-q41": {
+   "ok": true,
+   "error": "",
+   "columns": [
+    "percentile_cont"
+   ],
+   "rows": [
+    [
+     10.927859
+    ]
+   ],
+   "depts": [
+    "CDOT"
+   ],
+   "excluded": false,
+   "why_excluded": ""
+  },
+  "au-q42": {
+   "ok": true,
+   "error": "",
+   "columns": [
+    "percentile_cont"
+   ],
+   "rows": [
+    [
+     2.048264
+    ]
+   ],
+   "depts": [
+    "DSS"
+   ],
+   "excluded": false,
+   "why_excluded": ""
+  },
+  "au-q43": {
+   "ok": true,
+   "error": "",
+   "columns": [
+    "count"
+   ],
+   "rows": [
+    [
+     36
+    ]
+   ],
+   "depts": [
+    "DSS"
+   ],
+   "excluded": false,
+   "why_excluded": ""
+  },
+  "au-q44": {
+   "ok": true,
+   "error": "",
+   "columns": [
+    "count"
+   ],
+   "rows": [
+    [
+     24
+    ]
+   ],
+   "depts": [
+    "DWM"
+   ],
+   "excluded": false,
+   "why_excluded": ""
+  },
+  "au-q45": {
+   "ok": true,
+   "error": "",
+   "columns": [
+    "count"
+   ],
+   "rows": [
+    [
+     30
+    ]
+   ],
+   "depts": [
+    "CDOT"
+   ],
+   "excluded": false,
+   "why_excluded": ""
+  },
+  "au-q46": {
+   "ok": true,
+   "error": "",
+   "columns": [
+    "count"
+   ],
+   "rows": [
+    [
+     5
+    ]
+   ],
+   "depts": [
+    "DSS"
+   ],
+   "excluded": false,
+   "why_excluded": ""
+  },
+  "au-q47": {
+   "ok": true,
+   "error": "",
+   "columns": [
+    "sr_type",
+    "count"
+   ],
+   "rows": [
+    [
+     "Graffiti Removal Request",
+     36
+    ],
+    [
+     "Pothole in Street Complaint",
+     33
+    ]
+   ],
+   "depts": [
+    "311",
+    "ALD",
+    "AVI",
+    "BACP",
+    "CACC",
+    "CCHR",
+    "CDOT",
+    "CDPH",
+    "CFD",
+    "CLERK",
+    "CPD",
+    "CSR",
+    "CTA",
+    "DFSS",
+    "DOAH",
+    "DOB",
+    "DOE",
+    "DOH",
+    "DOIT",
+    "DPD",
+    "DSS",
+    "DWM",
+    "EWN",
+    "FIN",
+    "MOPD",
+    "OUT",
+    "UNK"
+   ],
+   "excluded": false,
+   "why_excluded": ""
+  },
+  "au-q48": {
+   "ok": true,
+   "error": "",
+   "columns": [
+    "count"
+   ],
+   "rows": [
+    [
+     0
+    ]
+   ],
+   "depts": [
+    "DSS"
+   ],
+   "excluded": true,
+   "why_excluded": "empty or all zero"
+  },
+  "au-q49": {
+   "ok": true,
+   "error": "",
+   "columns": [
+    "?column?"
+   ],
+   "rows": [
+    [
+     0.052012
+    ]
+   ],
+   "depts": [
+    "311",
+    "ALD",
+    "AVI",
+    "BACP",
+    "CACC",
+    "CCHR",
+    "CDOT",
+    "CDPH",
+    "CFD",
+    "CLERK",
+    "CPD",
+    "CSR",
+    "CTA",
+    "DFSS",
+    "DOAH",
+    "DOB",
+    "DOE",
+    "DOH",
+    "DOIT",
+    "DPD",
+    "DSS",
+    "DWM",
+    "EWN",
+    "FIN",
+    "MOPD",
+    "OUT",
+    "UNK"
+   ],
+   "excluded": false,
+   "why_excluded": ""
+  },
+  "au-q50": {
+   "ok": true,
+   "error": "",
+   "columns": [
+    "count"
+   ],
+   "rows": [
+    [
+     73
+    ]
+   ],
+   "depts": [
+    "DOB"
+   ],
+   "excluded": false,
+   "why_excluded": ""
+  },
+  "au-q51": {
+   "ok": true,
+   "error": "",
+   "columns": [
+    "count"
+   ],
+   "rows": [
+    [
+     14
+    ]
+   ],
+   "depts": [
+    "311"
+   ],
+   "excluded": false,
+   "why_excluded": ""
+  },
+  "au-q52": {
+   "ok": true,
+   "error": "",
+   "columns": [
+    "count"
+   ],
+   "rows": [
+    [
+     9
+    ]
+   ],
+   "depts": [
+    "CDPH"
+   ],
+   "excluded": false,
+   "why_excluded": ""
+  },
+  "au-q57": {
+   "ok": true,
+   "error": "",
+   "columns": [
+    "percentile_cont"
+   ],
+   "rows": [
+    [
+     5.582257
+    ]
+   ],
+   "depts": [
+    "CDOT"
+   ],
+   "excluded": false,
+   "why_excluded": ""
+  },
+  "au-q58": {
+   "ok": true,
+   "error": "",
+   "columns": [
+    "?column?"
+   ],
+   "rows": [
+    [
+     0.583333
+    ]
+   ],
+   "depts": [
+    "DSS"
+   ],
+   "excluded": false,
+   "why_excluded": ""
+  },
+  "au-q59": {
+   "ok": true,
+   "error": "",
+   "columns": [
+    "?column?"
+   ],
+   "rows": [
+    [
+     0.460674
+    ]
+   ],
+   "depts": [
+    "311",
+    "ALD",
+    "AVI",
+    "BACP",
+    "CACC",
+    "CCHR",
+    "CDOT",
+    "CDPH",
+    "CFD",
+    "CLERK",
+    "CPD",
+    "CSR",
+    "CTA",
+    "DFSS",
+    "DOAH",
+    "DOB",
+    "DOE",
+    "DOH",
+    "DOIT",
+    "DPD",
+    "DSS",
+    "DWM",
+    "EWN",
+    "FIN",
+    "MOPD",
+    "OUT",
+    "UNK"
+   ],
+   "excluded": false,
+   "why_excluded": ""
+  },
+  "au-q60": {
+   "ok": true,
+   "error": "",
+   "columns": [
+    "percentile_cont"
+   ],
+   "rows": [
+    [
+     0.968924
+    ]
+   ],
+   "depts": [
+    "DWM"
+   ],
+   "excluded": false,
+   "why_excluded": ""
+  }
+ }
+}

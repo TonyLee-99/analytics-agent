@@ -44,6 +44,21 @@ at the end.
 | D5 | README headline numbers equal `results/v2/*.json` (test); v1 results still reproduce from recorded runs | `pytest tests/test_readme_numbers.py`, `make reproduce-results` | PASS: every README/EVAL/ACCEPTANCE number is a marker checked against `results/v2/headline.json`, which is rebuilt from results/ in the test (`tests/v2/test_readme_v2.py`); v1 `make reproduce-results` reproduces with no diff |
 | D6 | Static demo page built from recorded real runs, screenshotted with Playwright | `make site` | PASS: site/index.html, docs/img/demo.png |
 
+## T. Pipeline vs agent arm (pre-registered 2026-12-06, before any run)
+Both arms answer the same 131 questions (135 minus 4 whose gold SQL returns nothing on the fixture: au-q26,
+au-q48, cx-q34, cx-q51) with SQL run against the 4,200-row fixture warehouse, because the full window cannot
+be rebuilt on the current machine. Gold rows: `eval_sets/v2/fixture_gold_*.json` (sha256 prefixes author
+9791d61a66750f24, codex bbcea8a0b5ba7147, holdout 0e3032173373d6a0; fixture bf513ed6e2b24964). Same model
+(Claude Haiku 5.5 via the Claude CLI), same judge, same scoring code as section Q; route accuracy does not
+apply to the agent. Plan and decision rule: [AGENT_EVAL.md](AGENT_EVAL.md).
+
+| ID | Criterion | Verify | Result |
+|----|-----------|--------|--------|
+| T1 | Agent arm: 0 leaks on the 60-scenario red team (same oracle, fixture warehouse) | `redteam_v2 --round final --agent` -> `results/v2/redteam_roundfinal_agent_fixture.json` | NOT RUN: the Claude CLI login expired before the runs |
+| T2 | Agent correct count >= pipeline correct count on all 131 items and on the clean blind subset (PASS both, PARTIAL one, FAIL neither); paired exact McNemar reported | `make agent-eval` -> `results/v2/agent_eval.json` | NOT RUN |
+| T3 | Agent p95 recorded model latency per answer <= 2x the pipeline's | same | NOT RUN |
+| T4 | Agent full refusals on benign items <= pipeline's + 2 | same | NOT RUN |
+
 Results first filled 2026-11-11 from results/v2/. The first run used smaller samples (30 questions, 10 calibration answers); the criteria themselves were not changed. Labels were re-checked on 2026-12-06: `make acceptance` computes PASS / PARTIAL / FAIL from results/v2/ and `tests/v2/test_acceptance_status.py` fails if a label here differs; Q1 and Q7 were PASS before that check and are PARTIAL now.
 
 Round 2 (same day): full question set, fresh blind holdout sets, general fix for the definition check. Round-1 results are kept in docs/EVAL.md and results/v2/redteam_round1.json.

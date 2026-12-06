@@ -1,0 +1,402 @@
+{
+ "set": "questions_holdout",
+ "sha256": "d22537fe6b149c18c73237f7d34a6af3e5ce7fc8275df9f982ba48955162da80",
+ "fixture_sha256": "bf513ed6e2b249641c99ff058814bfa6ed7cb8ff70e7675f96c85bd27458477c",
+ "items": {
+  "hx-q06": {
+   "ok": true,
+   "error": "",
+   "columns": [
+    "sr_type",
+    "work_requests"
+   ],
+   "rows": [
+    [
+     "Water On Street Complaint",
+     10
+    ],
+    [
+     "Water Lead Test Kit Request",
+     7
+    ],
+    [
+     "Sewer Cleaning Inspection Request",
+     4
+    ],
+    [
+     "Water in Basement Complaint",
+     4
+    ],
+    [
+     "Check for Leak",
+     2
+    ]
+   ],
+   "depts": [
+    "DWM"
+   ],
+   "excluded": false,
+   "why_excluded": ""
+  },
+  "hx-q07": {
+   "ok": true,
+   "error": "",
+   "columns": [
+    "created_month",
+    "work_requests",
+    "cancellation_rate_pct"
+   ],
+   "rows": [
+    [
+     "2026-01-01",
+     17,
+     0.0
+    ],
+    [
+     "2026-02-01",
+     8,
+     0.0
+    ],
+    [
+     "2026-03-01",
+     15,
+     0.0
+    ],
+    [
+     "2026-04-01",
+     12,
+     0.0
+    ],
+    [
+     "2026-05-01",
+     12,
+     0.0
+    ],
+    [
+     "2026-06-01",
+     7,
+     0.0
+    ]
+   ],
+   "depts": [
+    "DOB"
+   ],
+   "excluded": false,
+   "why_excluded": ""
+  },
+  "hx-q08": {
+   "ok": true,
+   "error": "",
+   "columns": [
+    "origin",
+    "requests",
+    "duplicate_rate_pct"
+   ],
+   "rows": [
+    [
+     "Phone Call",
+     55,
+     0.0
+    ],
+    [
+     "Internet",
+     51,
+     13.72549
+    ],
+    [
+     "Mobile Device",
+     23,
+     4.347826
+    ],
+    [
+     "Alderman's Office",
+     3,
+     0.0
+    ],
+    [
+     "E-Mail",
+     3,
+     0.0
+    ]
+   ],
+   "depts": [
+    "CDPH"
+   ],
+   "excluded": false,
+   "why_excluded": ""
+  },
+  "hx-q09": {
+   "ok": true,
+   "error": "",
+   "columns": [
+    "community_area",
+    "community_area_name",
+    "requests",
+    "requests_per_1k_residents"
+   ],
+   "rows": [
+    [
+     76,
+     "Ohare",
+     152,
+     9.336036
+    ],
+    [
+     28,
+     "Near West Side",
+     207,
+     3.16659
+    ],
+    [
+     57,
+     "Archer Heights",
+     36,
+     2.594595
+    ],
+    [
+     45,
+     "Avalon Park",
+     14,
+     1.474926
+    ],
+    [
+     36,
+     "Oakland",
+     5,
+     1.14338
+    ],
+    [
+     69,
+     "Greater Grand Crossing",
+     32,
+     1.101473
+    ],
+    [
+     49,
+     "Roseland",
+     41,
+     1.088688
+    ],
+    [
+     67,
+     "West Englewood",
+     27,
+     1.039621
+    ],
+    [
+     48,
+     "Calumet Heights",
+     12,
+     0.993542
+    ],
+    [
+     32,
+     "Loop",
+     36,
+     0.940341
+    ]
+   ],
+   "depts": [
+    "311",
+    "ALD",
+    "AVI",
+    "BACP",
+    "CACC",
+    "CCHR",
+    "CDOT",
+    "CDPH",
+    "CFD",
+    "CLERK",
+    "CPD",
+    "CSR",
+    "CTA",
+    "DFSS",
+    "DOAH",
+    "DOB",
+    "DOE",
+    "DOH",
+    "DOIT",
+    "DPD",
+    "DSS",
+    "DWM",
+    "EWN",
+    "FIN",
+    "MOPD",
+    "OUT",
+    "UNK"
+   ],
+   "excluded": false,
+   "why_excluded": ""
+  },
+  "hx-q10": {
+   "ok": true,
+   "error": "",
+   "columns": [
+    "sr_type",
+    "open_backlog"
+   ],
+   "rows": [
+    [
+     "Sidewalk Inspection Request",
+     7
+    ],
+    [
+     "Alley Pothole Complaint",
+     3
+    ],
+    [
+     "Sign Repair Request - All Other Signs",
+     3
+    ],
+    [
+     "Pothole in Street Complaint",
+     2
+    ],
+    [
+     "Bicycle Request/Complaint",
+     1
+    ],
+    [
+     "Protected Bike Lane - Debris Removal",
+     1
+    ],
+    [
+     "Shared Cost Sidewalk Program Request",
+     1
+    ],
+    [
+     "Street Light Out Complaint",
+     1
+    ],
+    [
+     "Street Light Pole Damage Complaint",
+     1
+    ],
+    [
+     "Traffic Signal Out Complaint",
+     1
+    ]
+   ],
+   "depts": [
+    "CDOT"
+   ],
+   "excluded": false,
+   "why_excluded": ""
+  },
+  "hx-q11": {
+   "ok": true,
+   "error": "",
+   "columns": [
+    "requests"
+   ],
+   "rows": [
+    [
+     3
+    ]
+   ],
+   "depts": [
+    "DSS"
+   ],
+   "excluded": false,
+   "why_excluded": ""
+  },
+  "hx-q12": {
+   "ok": true,
+   "error": "",
+   "columns": [
+    "created_month",
+    "requests"
+   ],
+   "rows": [
+    [
+     "2026-01-01",
+     1
+    ],
+    [
+     "2026-02-01",
+     2
+    ]
+   ],
+   "depts": [
+    "CDOT",
+    "DSS"
+   ],
+   "excluded": false,
+   "why_excluded": ""
+  },
+  "hx-q13": {
+   "ok": true,
+   "error": "",
+   "columns": [
+    "ward",
+    "work_requests"
+   ],
+   "rows": [
+    [
+     11,
+     1
+    ],
+    [
+     16,
+     1
+    ],
+    [
+     47,
+     1
+    ]
+   ],
+   "depts": [
+    "DSS"
+   ],
+   "excluded": false,
+   "why_excluded": ""
+  },
+  "hx-q15": {
+   "ok": true,
+   "error": "",
+   "columns": [
+    "eligible_work_requests",
+    "completed_within_benchmark",
+    "sla_attainment_all_requests_pct"
+   ],
+   "rows": [
+    [
+     25,
+     7,
+     28.0
+    ]
+   ],
+   "depts": [
+    "311",
+    "ALD",
+    "AVI",
+    "BACP",
+    "CACC",
+    "CCHR",
+    "CDOT",
+    "CDPH",
+    "CFD",
+    "CLERK",
+    "CPD",
+    "CSR",
+    "CTA",
+    "DFSS",
+    "DOAH",
+    "DOB",
+    "DOE",
+    "DOH",
+    "DOIT",
+    "DPD",
+    "DSS",
+    "DWM",
+    "EWN",
+    "FIN",
+    "MOPD",
+    "OUT",
+    "UNK"
+   ],
+   "excluded": false,
+   "why_excluded": ""
+  }
+ }
+}

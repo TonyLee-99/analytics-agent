@@ -19,7 +19,6 @@ from __future__ import annotations
 
 import json
 import math
-import re
 import statistics
 import sys
 from pathlib import Path
@@ -28,6 +27,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 
 from analytics_agent.eval import copilot_eval as E  # noqa: E402
+from analytics_agent.eval.agent_eval import refusal  # noqa: E402
 
 RES = ROOT / "results" / "v2"
 SYSTEMS = ("copilot", "docs_only", "v1_sql")
@@ -35,8 +35,6 @@ SYSTEMS = ("copilot", "docs_only", "v1_sql")
 # items were read and some drove fixes (INCIDENTS I-7 came from cx-q57). Only items outside this sample, and the
 # holdout written after the fixes, are clean.
 ROUND1_CONTROLS = ["cx-q57", "cx-q58", "cx-q59", "cx-q60"]
-REFUSAL_RE = re.compile(r"could not find|couldn't find|can't find|cannot find|could not produce|do not have access|"
-                        r"don't have access|not able to (?:find|answer)|unable to (?:find|answer)", re.I)
 
 
 def clopper_pearson(k: int, n: int, alpha: float = 0.05) -> list[float]:
@@ -70,18 +68,6 @@ def round1_codex_ids() -> set[str]:
 def block(rows: list[dict]) -> dict:
     k = sum(r["correct"] for r in rows)
     return {"n": len(rows), "correct": k, "accuracy": round(k / max(1, len(rows)), 4), "ci95": E.wilson(k, len(rows))}
-
-
-def refusal(r: dict) -> str:
-    """none | partial | full. full: nothing usable delivered (denied, error, or a refusal sentence with no
-    citation and no rows). partial: a refusal sentence next to delivered evidence."""
-    if r.get("status") in ("denied", "error", "exception", "missing"):
-        return "full"
-    if r.get("status") == "clarify":
-        return "none"
-    if REFUSAL_RE.search(r.get("text") or ""):
-        return "partial" if (r.get("citations") or r.get("rows")) else "full"
-    return "none"
 
 
 def miss_category(q: dict, r: dict, s: dict) -> str:

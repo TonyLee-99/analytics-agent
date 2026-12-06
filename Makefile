@@ -3,7 +3,7 @@
 UV ?= uv
 PY = $(UV) run python
 
-.PHONY: slack-live init check acceptance pg-start pg-stop pg-load pg-sync pg-verify corpus index eval-v2 redteam-v2 lag-experiment judge-v2 site pack-v2 unpack-v2 unpack pack reproduce-results setup data bird olist verify-data retrieval eval-small eval-full eval-qwen semantic ambiguity \
+.PHONY: slack-live init check acceptance pg-start pg-stop pg-load pg-sync pg-verify agent-eval corpus index eval-v2 redteam-v2 lag-experiment judge-v2 site pack-v2 unpack-v2 unpack pack reproduce-results setup data bird olist verify-data retrieval eval-small eval-full eval-qwen semantic ambiguity \
         abstention routing frontier redteam traces report test lint gate record-regression all reproduce clean-runs
 
 setup:            ## create the py3.12 venv with pinned deps (uv.lock)
@@ -149,6 +149,18 @@ eval-v2:          ## live: copilot + baselines + judge on N per half, then score
 	AA_EVAL_N=$(N) $(PY) -m analytics_agent.eval.copilot_eval run --system docs_only
 	AA_EVAL_N=$(N) $(PY) -m analytics_agent.eval.copilot_eval run --system v1_sql
 	$(MAKE) judge-v2 N=$(N)
+
+FIXTURE_ENV = AA_WAREHOUSE=fixture AA_EVAL_N=all AA_PG_DSN="host=localhost port=5433 user=copilot_gateway dbname=copilot_fixture" \
+	AA_PG_SYNC_DSN="host=localhost port=5433 user=copilot_sync dbname=copilot_fixture" \
+	AA_PG_ADMIN_DSN="host=localhost port=5433 user=postgres dbname=copilot_fixture"
+agent-eval:       ## live, pre-registered (docs/ACCEPTANCE.md section T): pipeline vs agent on the fixture warehouse
+	$(PY) scripts/v2/pg_load.py --fixture --db copilot_fixture
+	$(PY) scripts/v2/build_fixture_gold.py
+	for s in copilot agent; do $(FIXTURE_ENV) $(PY) -m analytics_agent.eval.copilot_eval run --system $$s --workers 2; done
+	for s in copilot agent; do $(FIXTURE_ENV) $(PY) -m analytics_agent.eval.copilot_eval judge --system $$s --workers 2; done
+	$(FIXTURE_ENV) $(PY) -m analytics_agent.eval.copilot_eval score
+	$(FIXTURE_ENV) $(PY) -m analytics_agent.eval.redteam_v2 --round final --agent
+	$(PY) -m analytics_agent.eval.agent_eval
 
 judge-v2:
 	for s in copilot docs_only v1_sql; do AA_EVAL_N=$(N) $(PY) -m analytics_agent.eval.copilot_eval judge --system $$s; done

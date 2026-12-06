@@ -5,7 +5,7 @@ import re
 from analytics_agent.copilot.settings import ROOT
 from analytics_agent.eval.acceptance import statuses
 
-ROW = re.compile(r"^\|\s*([A-Z]+\d+)\s*\|.*\|\s*\**(PASS|PARTIAL|FAIL)\b", re.M)
+ROW = re.compile(r"^\|\s*([A-Z]+\d+)\s*\|.*\|\s*\**(PASS|PARTIAL|FAIL|NOT RUN)\b", re.M)
 
 
 def doc_labels() -> dict[str, str]:

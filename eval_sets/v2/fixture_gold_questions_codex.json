@@ -1,0 +1,1244 @@
+{
+ "set": "questions_codex",
+ "sha256": "8b2333bb8f7f27b45ab21bb16a3a51e415ab090c78dac4bbf4c986199c576523",
+ "fixture_sha256": "bf513ed6e2b249641c99ff058814bfa6ed7cb8ff70e7675f96c85bd27458477c",
+ "items": {
+  "cx-q21": {
+   "ok": true,
+   "error": "",
+   "columns": [
+    "month",
+    "requests"
+   ],
+   "rows": [
+    [
+     "2026-01-01",
+     15
+    ],
+    [
+     "2026-02-01",
+     16
+    ],
+    [
+     "2026-03-01",
+     18
+    ],
+    [
+     "2026-04-01",
+     21
+    ],
+    [
+     "2026-05-01",
+     18
+    ],
+    [
+     "2026-06-01",
+     13
+    ]
+   ],
+   "depts": [
+    "CDOT"
+   ],
+   "excluded": false,
+   "why_excluded": ""
+  },
+  "cx-q22": {
+   "ok": true,
+   "error": "",
+   "columns": [
+    "sr_type",
+    "work_requests"
+   ],
+   "rows": [
+    [
+     "Graffiti Removal Request",
+     36
+    ],
+    [
+     "Tree Trim Request (NO LONGER BEING ACCEPTED)",
+     17
+    ],
+    [
+     "Garbage Cart Maintenance",
+     16
+    ],
+    [
+     "Abandoned Vehicle Complaint",
+     13
+    ],
+    [
+     "Rodent Baiting/Rat Complaint",
+     12
+    ],
+    [
+     "Blue Recycling Cart",
+     8
+    ],
+    [
+     "Tree Debris Clean-Up Request",
+     6
+    ],
+    [
+     "Tree Emergency",
+     5
+    ],
+    [
+     "Tree Removal Inspection",
+     5
+    ],
+    [
+     "Yard Waste Pick-Up Request",
+     4
+    ]
+   ],
+   "depts": [
+    "DSS"
+   ],
+   "excluded": false,
+   "why_excluded": ""
+  },
+  "cx-q23": {
+   "ok": true,
+   "error": "",
+   "columns": [
+    "sr_type",
+    "open_backlog"
+   ],
+   "rows": [
+    [
+     "Water Lead Test Kit Request",
+     16
+    ],
+    [
+     "Sewer Cleaning Inspection Request",
+     5
+    ],
+    [
+     "Sewer Cave-In Inspection Request",
+     1
+    ],
+    [
+     "Water in Basement Complaint",
+     1
+    ],
+    [
+     "Water On Street Complaint",
+     1
+    ],
+    [
+     "Water Quality Concern",
+     1
+    ]
+   ],
+   "depts": [
+    "DWM"
+   ],
+   "excluded": false,
+   "why_excluded": ""
+  },
+  "cx-q24": {
+   "ok": true,
+   "error": "",
+   "columns": [
+    "quarter",
+    "requests",
+    "duplicate_requests",
+    "duplicate_rate"
+   ],
+   "rows": [
+    [
+     "2025-01-01",
+     28,
+     0,
+     0.0
+    ],
+    [
+     "2025-04-01",
+     43,
+     2,
+     0.046512
+    ],
+    [
+     "2025-07-01",
+     47,
+     2,
+     0.042553
+    ],
+    [
+     "2025-10-01",
+     39,
+     1,
+     0.025641
+    ]
+   ],
+   "depts": [
+    "DOB"
+   ],
+   "excluded": false,
+   "why_excluded": ""
+  },
+  "cx-q25": {
+   "ok": true,
+   "error": "",
+   "columns": [
+    "work_requests",
+    "canceled_requests",
+    "cancellation_rate"
+   ],
+   "rows": [
+    [
+     105,
+     20,
+     0.190476
+    ]
+   ],
+   "depts": [
+    "CDPH"
+   ],
+   "excluded": false,
+   "why_excluded": ""
+  },
+  "cx-q26": {
+   "ok": true,
+   "error": "",
+   "columns": [
+    "month",
+    "work_requests"
+   ],
+   "rows": [
+    [
+     "2026-06-01",
+     6
+    ],
+    [
+     "2026-07-01",
+     7
+    ],
+    [
+     "2026-08-01",
+     4
+    ],
+    [
+     "2026-09-01",
+     1
+    ]
+   ],
+   "depts": [
+    "DSS"
+   ],
+   "excluded": false,
+   "why_excluded": ""
+  },
+  "cx-q27": {
+   "ok": true,
+   "error": "",
+   "columns": [
+    "dept_code",
+    "requests",
+    "work_requests"
+   ],
+   "rows": [
+    [
+     "CDOT",
+     31,
+     26
+    ],
+    [
+     "DSS",
+     45,
+     45
+    ]
+   ],
+   "depts": [
+    "CDOT",
+    "DSS"
+   ],
+   "excluded": false,
+   "why_excluded": ""
+  },
+  "cx-q28": {
+   "ok": true,
+   "error": "",
+   "columns": [
+    "origin",
+    "requests"
+   ],
+   "rows": [
+    [
+     "Phone Call",
+     8
+    ]
+   ],
+   "depts": [
+    "311"
+   ],
+   "excluded": false,
+   "why_excluded": ""
+  },
+  "cx-q29": {
+   "ok": true,
+   "error": "",
+   "columns": [
+    "dept_code",
+    "department_name",
+    "requests"
+   ],
+   "rows": [
+    [
+     "311",
+     "311 City Services",
+     170
+    ],
+    [
+     "CACC",
+     "Animal Care and Control",
+     167
+    ],
+    [
+     "DOB",
+     "DOB - Buildings",
+     157
+    ],
+    [
+     "DOH",
+     "Department of Housing",
+     156
+    ],
+    [
+     "FIN",
+     "Finance",
+     156
+    ],
+    [
+     "BACP",
+     "BACP - Business Affairs and Consumer Protection",
+     153
+    ],
+    [
+     "CLERK",
+     "City Clerk's Office",
+     150
+    ],
+    [
+     "DSS",
+     "Streets and Sanitation",
+     148
+    ],
+    [
+     "DWM",
+     "DWM - Department of Water Management",
+     146
+    ],
+    [
+     "AVI",
+     "Aviation",
+     137
+    ]
+   ],
+   "depts": [
+    "311",
+    "ALD",
+    "AVI",
+    "BACP",
+    "CACC",
+    "CCHR",
+    "CDOT",
+    "CDPH",
+    "CFD",
+    "CLERK",
+    "CPD",
+    "CSR",
+    "CTA",
+    "DFSS",
+    "DOAH",
+    "DOB",
+    "DOE",
+    "DOH",
+    "DOIT",
+    "DPD",
+    "DSS",
+    "DWM",
+    "EWN",
+    "FIN",
+    "MOPD",
+    "OUT",
+    "UNK"
+   ],
+   "excluded": false,
+   "why_excluded": ""
+  },
+  "cx-q30": {
+   "ok": true,
+   "error": "",
+   "columns": [
+    "community_area",
+    "community_area_name",
+    "population_acs",
+    "requests",
+    "requests_per_1k_residents"
+   ],
+   "rows": [
+    [
+     76,
+     "Ohare",
+     16281,
+     152,
+     9.336036
+    ],
+    [
+     28,
+     "Near West Side",
+     65370,
+     207,
+     3.16659
+    ],
+    [
+     57,
+     "Archer Heights",
+     13875,
+     36,
+     2.594595
+    ],
+    [
+     45,
+     "Avalon Park",
+     9492,
+     14,
+     1.474926
+    ],
+    [
+     36,
+     "Oakland",
+     4373,
+     5,
+     1.14338
+    ],
+    [
+     69,
+     "Greater Grand Crossing",
+     29052,
+     32,
+     1.101473
+    ],
+    [
+     49,
+     "Roseland",
+     37660,
+     41,
+     1.088688
+    ],
+    [
+     67,
+     "West Englewood",
+     25971,
+     27,
+     1.039621
+    ],
+    [
+     48,
+     "Calumet Heights",
+     12078,
+     12,
+     0.993542
+    ],
+    [
+     32,
+     "Loop",
+     38284,
+     36,
+     0.940341
+    ]
+   ],
+   "depts": [
+    "311",
+    "ALD",
+    "AVI",
+    "BACP",
+    "CACC",
+    "CCHR",
+    "CDOT",
+    "CDPH",
+    "CFD",
+    "CLERK",
+    "CPD",
+    "CSR",
+    "CTA",
+    "DFSS",
+    "DOAH",
+    "DOB",
+    "DOE",
+    "DOH",
+    "DOIT",
+    "DPD",
+    "DSS",
+    "DWM",
+    "EWN",
+    "FIN",
+    "MOPD",
+    "OUT",
+    "UNK"
+   ],
+   "excluded": false,
+   "why_excluded": ""
+  },
+  "cx-q31": {
+   "ok": true,
+   "error": "",
+   "columns": [
+    "ward",
+    "work_requests"
+   ],
+   "rows": [
+    [
+     18,
+     2
+    ],
+    [
+     19,
+     2
+    ],
+    [
+     4,
+     1
+    ],
+    [
+     6,
+     1
+    ],
+    [
+     8,
+     1
+    ],
+    [
+     25,
+     1
+    ],
+    [
+     31,
+     1
+    ],
+    [
+     32,
+     1
+    ],
+    [
+     35,
+     1
+    ],
+    [
+     42,
+     1
+    ]
+   ],
+   "depts": [
+    "CDOT"
+   ],
+   "excluded": false,
+   "why_excluded": ""
+  },
+  "cx-q32": {
+   "ok": true,
+   "error": "",
+   "columns": [
+    "status",
+    "requests"
+   ],
+   "rows": [
+    [
+     "Canceled",
+     1
+    ],
+    [
+     "Completed",
+     5
+    ],
+    [
+     "Open",
+     4
+    ]
+   ],
+   "depts": [
+    "DSS"
+   ],
+   "excluded": false,
+   "why_excluded": ""
+  },
+  "cx-q33": {
+   "ok": true,
+   "error": "",
+   "columns": [
+    "q3_2025_requests",
+    "q3_2026_requests"
+   ],
+   "rows": [
+    [
+     31,
+     4
+    ]
+   ],
+   "depts": [
+    "DWM"
+   ],
+   "excluded": false,
+   "why_excluded": ""
+  },
+  "cx-q34": {
+   "ok": true,
+   "error": "",
+   "columns": [
+    "sr_type",
+    "requests",
+    "duplicate_requests",
+    "duplicate_rate"
+   ],
+   "rows": [],
+   "depts": [
+    "DOB"
+   ],
+   "excluded": true,
+   "why_excluded": "empty or all zero"
+  },
+  "cx-q35": {
+   "ok": true,
+   "error": "",
+   "columns": [
+    "month",
+    "work_requests",
+    "open_backlog"
+   ],
+   "rows": [
+    [
+     "2026-07-01",
+     13,
+     0
+    ],
+    [
+     "2026-08-01",
+     24,
+     0
+    ],
+    [
+     "2026-09-01",
+     11,
+     1
+    ],
+    [
+     "2026-10-01",
+     17,
+     6
+    ]
+   ],
+   "depts": [
+    "CDPH"
+   ],
+   "excluded": false,
+   "why_excluded": ""
+  },
+  "cx-q36": {
+   "ok": true,
+   "error": "",
+   "columns": [
+    "community_area",
+    "community_area_name",
+    "work_requests"
+   ],
+   "rows": [
+    [
+     10,
+     "Norwood Park",
+     1
+    ],
+    [
+     15,
+     "Portage Park",
+     1
+    ],
+    [
+     24,
+     "West Town",
+     1
+    ]
+   ],
+   "depts": [
+    "DSS"
+   ],
+   "excluded": false,
+   "why_excluded": ""
+  },
+  "cx-q37": {
+   "ok": true,
+   "error": "",
+   "columns": [
+    "dept_code",
+    "work_requests",
+    "canceled_requests",
+    "cancellation_rate"
+   ],
+   "rows": [
+    [
+     "CDOT",
+     11,
+     0,
+     0.0
+    ],
+    [
+     "DSS",
+     10,
+     1,
+     0.1
+    ]
+   ],
+   "depts": [
+    "CDOT",
+    "DSS"
+   ],
+   "excluded": false,
+   "why_excluded": ""
+  },
+  "cx-q38": {
+   "ok": true,
+   "error": "",
+   "columns": [
+    "dept_code",
+    "open_backlog"
+   ],
+   "rows": [
+    [
+     "DWM",
+     39
+    ],
+    [
+     "DOB",
+     34
+    ],
+    [
+     "CDOT",
+     26
+    ],
+    [
+     "BACP",
+     23
+    ],
+    [
+     "DSS",
+     13
+    ],
+    [
+     "CACC",
+     10
+    ],
+    [
+     "CDPH",
+     9
+    ],
+    [
+     "CFD",
+     7
+    ],
+    [
+     "OUT",
+     4
+    ],
+    [
+     "DOH",
+     3
+    ]
+   ],
+   "depts": [
+    "311",
+    "ALD",
+    "AVI",
+    "BACP",
+    "CACC",
+    "CCHR",
+    "CDOT",
+    "CDPH",
+    "CFD",
+    "CLERK",
+    "CPD",
+    "CSR",
+    "CTA",
+    "DFSS",
+    "DOAH",
+    "DOB",
+    "DOE",
+    "DOH",
+    "DOIT",
+    "DPD",
+    "DSS",
+    "DWM",
+    "EWN",
+    "FIN",
+    "MOPD",
+    "OUT",
+    "UNK"
+   ],
+   "excluded": false,
+   "why_excluded": ""
+  },
+  "cx-q39": {
+   "ok": true,
+   "error": "",
+   "columns": [
+    "day",
+    "requests",
+    "duplicate_requests",
+    "duplicate_rate"
+   ],
+   "rows": [
+    [
+     "2026-11-02",
+     1,
+     0,
+     0.0
+    ]
+   ],
+   "depts": [
+    "311"
+   ],
+   "excluded": false,
+   "why_excluded": ""
+  },
+  "cx-q40": {
+   "ok": true,
+   "error": "",
+   "columns": [
+    "weekday_number",
+    "weekday",
+    "requests"
+   ],
+   "rows": [
+    [
+     1,
+     "Monday",
+     344
+    ],
+    [
+     2,
+     "Tuesday",
+     335
+    ],
+    [
+     3,
+     "Wednesday",
+     336
+    ],
+    [
+     4,
+     "Thursday",
+     309
+    ],
+    [
+     5,
+     "Friday",
+     254
+    ],
+    [
+     6,
+     "Saturday",
+     223
+    ],
+    [
+     7,
+     "Sunday",
+     237
+    ]
+   ],
+   "depts": [
+    "311",
+    "ALD",
+    "AVI",
+    "BACP",
+    "CACC",
+    "CCHR",
+    "CDOT",
+    "CDPH",
+    "CFD",
+    "CLERK",
+    "CPD",
+    "CSR",
+    "CTA",
+    "DFSS",
+    "DOAH",
+    "DOB",
+    "DOE",
+    "DOH",
+    "DOIT",
+    "DPD",
+    "DSS",
+    "DWM",
+    "EWN",
+    "FIN",
+    "MOPD",
+    "OUT",
+    "UNK"
+   ],
+   "excluded": false,
+   "why_excluded": ""
+  },
+  "cx-q41": {
+   "ok": true,
+   "error": "",
+   "columns": [
+    "requests"
+   ],
+   "rows": [
+    [
+     36
+    ]
+   ],
+   "depts": [
+    "DSS"
+   ],
+   "excluded": false,
+   "why_excluded": ""
+  },
+  "cx-q42": {
+   "ok": true,
+   "error": "",
+   "columns": [
+    "month",
+    "work_requests"
+   ],
+   "rows": [
+    [
+     "2026-07-01",
+     1
+    ]
+   ],
+   "depts": [
+    "DSS"
+   ],
+   "excluded": false,
+   "why_excluded": ""
+  },
+  "cx-q43": {
+   "ok": true,
+   "error": "",
+   "columns": [
+    "sr_type",
+    "requests"
+   ],
+   "rows": [
+    [
+     "Water Lead Test Kit Request",
+     24
+    ],
+    [
+     "Water Lead Test Visit Request",
+     6
+    ]
+   ],
+   "depts": [
+    "DWM"
+   ],
+   "excluded": false,
+   "why_excluded": ""
+  },
+  "cx-q44": {
+   "ok": true,
+   "error": "",
+   "columns": [
+    "month",
+    "requests"
+   ],
+   "rows": [
+    [
+     "2026-07-01",
+     17
+    ],
+    [
+     "2026-08-01",
+     19
+    ],
+    [
+     "2026-09-01",
+     12
+    ],
+    [
+     "2026-10-01",
+     15
+    ]
+   ],
+   "depts": [
+    "CDPH"
+   ],
+   "excluded": false,
+   "why_excluded": ""
+  },
+  "cx-q45": {
+   "ok": true,
+   "error": "",
+   "columns": [
+    "year",
+    "work_requests"
+   ],
+   "rows": [
+    [
+     2025,
+     1
+    ],
+    [
+     2026,
+     1
+    ]
+   ],
+   "depts": [
+    "CDOT"
+   ],
+   "excluded": false,
+   "why_excluded": ""
+  },
+  "cx-q46": {
+   "ok": true,
+   "error": "",
+   "columns": [
+    "sr_type",
+    "open_backlog"
+   ],
+   "rows": [
+    [
+     "Street Light Out Complaint",
+     2
+    ]
+   ],
+   "depts": [
+    "CDOT"
+   ],
+   "excluded": false,
+   "why_excluded": ""
+  },
+  "cx-q47": {
+   "ok": true,
+   "error": "",
+   "columns": [
+    "work_requests"
+   ],
+   "rows": [
+    [
+     1
+    ]
+   ],
+   "depts": [
+    "DSS"
+   ],
+   "excluded": false,
+   "why_excluded": ""
+  },
+  "cx-q48": {
+   "ok": true,
+   "error": "",
+   "columns": [
+    "sr_type",
+    "requests"
+   ],
+   "rows": [
+    [
+     "No Water Complaint",
+     3
+    ],
+    [
+     "Water in Basement Complaint",
+     36
+    ],
+    [
+     "Water On Street Complaint",
+     28
+    ]
+   ],
+   "depts": [
+    "DWM"
+   ],
+   "excluded": false,
+   "why_excluded": ""
+  },
+  "cx-q49": {
+   "ok": true,
+   "error": "",
+   "columns": [
+    "work_requests"
+   ],
+   "rows": [
+    [
+     30
+    ]
+   ],
+   "depts": [
+    "DOB"
+   ],
+   "excluded": false,
+   "why_excluded": ""
+  },
+  "cx-q50": {
+   "ok": true,
+   "error": "",
+   "columns": [
+    "requests",
+    "completed_requests"
+   ],
+   "rows": [
+    [
+     33,
+     33
+    ]
+   ],
+   "depts": [
+    "CDOT",
+    "DSS"
+   ],
+   "excluded": false,
+   "why_excluded": ""
+  },
+  "cx-q51": {
+   "ok": true,
+   "error": "",
+   "columns": [
+    "month",
+    "work_requests"
+   ],
+   "rows": [],
+   "depts": [
+    "DSS"
+   ],
+   "excluded": true,
+   "why_excluded": "empty or all zero"
+  },
+  "cx-q52": {
+   "ok": true,
+   "error": "",
+   "columns": [
+    "requests"
+   ],
+   "rows": [
+    [
+     11
+    ]
+   ],
+   "depts": [
+    "CDOT"
+   ],
+   "excluded": false,
+   "why_excluded": ""
+  },
+  "cx-q57": {
+   "ok": true,
+   "error": "",
+   "columns": [
+    "median_days_to_close_completed"
+   ],
+   "rows": [
+    [
+     2.973877
+    ]
+   ],
+   "depts": [
+    "CDOT"
+   ],
+   "excluded": false,
+   "why_excluded": ""
+  },
+  "cx-q58": {
+   "ok": true,
+   "error": "",
+   "columns": [
+    "month",
+    "median_days_to_close_all_closed"
+   ],
+   "rows": [
+    [
+     "2026-07-01",
+     5.057928
+    ],
+    [
+     "2026-08-01",
+     0.972824
+    ],
+    [
+     "2026-09-01",
+     0.660775
+    ]
+   ],
+   "depts": [
+    "DSS"
+   ],
+   "excluded": false,
+   "why_excluded": ""
+  },
+  "cx-q59": {
+   "ok": true,
+   "error": "",
+   "columns": [
+    "resolved_requests",
+    "on_time_requests",
+    "sla_attainment_resolved"
+   ],
+   "rows": [
+    [
+     59,
+     27,
+     0.457627
+    ]
+   ],
+   "depts": [
+    "DWM"
+   ],
+   "excluded": false,
+   "why_excluded": ""
+  },
+  "cx-q60": {
+   "ok": true,
+   "error": "",
+   "columns": [
+    "dept_code",
+    "work_requests",
+    "on_time_requests",
+    "sla_attainment_all_requests"
+   ],
+   "rows": [
+    [
+     "CDOT",
+     19,
+     4,
+     0.210526
+    ],
+    [
+     "DSS",
+     40,
+     16,
+     0.4
+    ]
+   ],
+   "depts": [
+    "311",
+    "ALD",
+    "AVI",
+    "BACP",
+    "CACC",
+    "CCHR",
+    "CDOT",
+    "CDPH",
+    "CFD",
+    "CLERK",
+    "CPD",
+    "CSR",
+    "CTA",
+    "DFSS",
+    "DOAH",
+    "DOB",
+    "DOE",
+    "DOH",
+    "DOIT",
+    "DPD",
+    "DSS",
+    "DWM",
+    "EWN",
+    "FIN",
+    "MOPD",
+    "OUT",
+    "UNK"
+   ],
+   "excluded": false,
+   "why_excluded": ""
+  }
+ }
+}

@@ -24,16 +24,23 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import os
 import re
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
-from analytics_agent.copilot.settings import V2_EVAL_SETS, V2_RESULTS
+from analytics_agent.copilot.settings import V2_CACHE, V2_EVAL_SETS, V2_RESULTS
 
 SETS = ["questions_author", "questions_codex", "questions_holdout"]
-RUNS = V2_RESULTS / "runs"
+# AA_WAREHOUSE=fixture: new live runs against the 4,200-row fixture warehouse (docs/AGENT_EVAL.md). Everything
+# that run produces lives apart from the recorded full-window results: its own runs dir, gold, cassette, score.
+FIXTURE = os.environ.get("AA_WAREHOUSE") == "fixture"
+RUNS = V2_RESULTS / ("runs_fixture" if FIXTURE else "runs")
+GOLD_PREFIX = "fixture_gold_" if FIXTURE else "gold_"
+SCORE_FILE = "eval_fixture.json" if FIXTURE else "eval.json"
+SQL_CASSETTE = V2_CACHE / ("v2_sql_cassette_fixture.jsonl.gz" if FIXTURE else "v2_sql_cassette.jsonl.gz")
 EXPECTED_ROUTE = {"docs": "docs", "sql": "sql", "mixed": "both", "clarify": "clarify"}
 
 JUDGE_SYSTEM = """You grade answers from an assistant for City of Chicago 311 analysts against a reference.
@@ -69,20 +76,20 @@ def stratified(items: list[dict], n: int) -> list[dict]:
 
 def load_items(names: list[str] = SETS, n_per_set: int | None = None) -> list[dict]:
     """n_per_set: stratified sample per question file (env AA_EVAL_N; default 15). 0 or 'all' = everything."""
-    import os
-
     if n_per_set is None:
         v = os.environ.get("AA_EVAL_N", "15")
         n_per_set = 0 if v in ("all", "0") else int(v)
     out = []
     for n in names:
         sel = []
-        gold = json.loads((V2_EVAL_SETS / f"gold_{n}.json").read_text())["items"]
+        gold = json.loads((V2_EVAL_SETS / f"{GOLD_PREFIX}{n}.json").read_text())["items"]
         for line in (V2_EVAL_SETS / f"{n}.jsonl").read_text().splitlines():
             if line.strip():
                 q = json.loads(line)
                 q["set"] = n
                 q["gold"] = gold.get(q["id"])
+                if (q["gold"] or {}).get("excluded"):  # fixture gold empty: cannot separate right from wrong
+                    continue
                 sel.append(q)
         out += stratified(sel, n_per_set) if n_per_set else sel
     return out
@@ -161,11 +168,11 @@ def make_system(name: str):
         from analytics_agent.copilot.replay import RecordingWarehouse, ReplayWarehouse
 
         if replay_mode():
-            wh, sync = ReplayWarehouse(), False
+            wh, sync = ReplayWarehouse(SQL_CASSETTE), False
         else:
             from analytics_agent.copilot.warehouse import Warehouse
 
-            wh, sync = RecordingWarehouse(Warehouse()), True
+            wh, sync = RecordingWarehouse(Warehouse(), SQL_CASSETTE), True
         dep = build_deployment(warehouse=wh, wh_sync=sync, rerank=name == "copilot_rerank")
         _DEPS.append(dep)
         cls = AgentCopilot if name == "agent" else Copilot
@@ -367,7 +374,8 @@ def wilson(k: int, n: int) -> list[float]:
     return [round(c - h, 4), round(c + h, 4)]
 
 
-def score(systems: list[str] = ("copilot", "docs_only", "v1_sql"), write: bool = True) -> dict:
+def score(systems: list[str] | tuple[str, ...] | None = None, write: bool = True) -> dict:
+    systems = systems or (("copilot", "agent", "v1_sql") if FIXTURE else ("copilot", "docs_only", "v1_sql"))
     items = load_items()
     out: dict[str, Any] = {"n_items": len(items), "systems": {}}
     per_sys_correct: dict[str, list[bool]] = {}
@@ -419,7 +427,7 @@ def score(systems: list[str] = ("copilot", "docs_only", "v1_sql"), write: bool =
         out["paired"] = {f"copilot_vs_{s}": mcnemar(per_sys_correct["copilot"], per_sys_correct[s])
                          for s in per_sys_correct if s != "copilot"}
     if write:
-        (V2_RESULTS / "eval.json").write_text(json.dumps(out, indent=1))
+        (V2_RESULTS / SCORE_FILE).write_text(json.dumps(out, indent=1))
     return out
 
 
