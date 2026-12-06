@@ -75,6 +75,8 @@ through the Claude CLI (`make eval-v2 N=all`, `make redteam-v2`); Slack: `make s
 - Blind SQL accuracy is low; most misses are shape (missing helper columns, another row breakdown).
 - The directory and document source are in-process event logs loaded from `config/`; a real deployment needs an
   IdP/SCIM feed and a document change feed that all serving processes consume.
+- Which cached model responses contained a document's text is tracked in memory only; after a restart, a
+  deleted document's text can remain in older response-cache entries until the cache is cleared.
 - Red team: about one scenario per attack class, and a code review found two delivery leaks it had missed.
 - No users other than the author.
 
