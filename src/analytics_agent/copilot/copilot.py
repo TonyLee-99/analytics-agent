@@ -351,6 +351,11 @@ class Copilot:
             trace.attrs["cache"] = "miss"
 
         live_depts = self._live_departments(user_id)
+        return self._answer(trace, t0, user_id, user, question, live_depts)
+
+    def _answer(self, trace: Trace, t0: float, user_id: str, user: dict, question: str,
+                live_depts: frozenset[str]) -> Answer:
+        """The fixed pipeline: one plan call, then the warehouse and/or document path, then one answer call."""
         plan = self._plan(trace, user, question, live_depts)
         route = plan.get("route", "both")
         if os.environ.get("AA_DISABLE_SQL") and route in ("sql", "both"):
@@ -424,6 +429,11 @@ class Copilot:
             text = r.text.strip()
             if self._bad_tags(text, tag_map) or self._uncited(text, tag_map):
                 text, ans.status = UNGROUNDED, "error"
+        return self._deliver(trace, t0, user_id, ans, text, tag_map, notices, route)
+
+    def _deliver(self, trace: Trace, t0: float, user_id: str, ans: Answer, text: str, tag_map: dict[str, dict],
+                 notices: list[str], route: str) -> Answer:
+        """Output contract, citations, and the delivery-time re-authorisation (shared by every answer path)."""
         text, removed = scrub_internal(text)
         if removed:
             trace.attrs["internal_text_removed"] = removed

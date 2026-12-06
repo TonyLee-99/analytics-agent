@@ -154,7 +154,8 @@ _DEPS: list = []  # deployments built by make_system, so run() can persist new q
 
 
 def make_system(name: str):
-    if name in ("copilot", "docs_only", "copilot_rerank", "copilot_norecheck"):
+    if name in ("copilot", "docs_only", "copilot_rerank", "copilot_norecheck", "agent"):
+        from analytics_agent.copilot.agent import AgentCopilot
         from analytics_agent.copilot.copilot import Copilot, build_deployment
         from analytics_agent.copilot.llm import make_llm, replay_mode
         from analytics_agent.copilot.replay import RecordingWarehouse, ReplayWarehouse
@@ -167,8 +168,9 @@ def make_system(name: str):
             wh, sync = RecordingWarehouse(Warehouse()), True
         dep = build_deployment(warehouse=wh, wh_sync=sync, rerank=name == "copilot_rerank")
         _DEPS.append(dep)
-        cp = Copilot(dep, llm=make_llm("haiku"), mode="docs_only" if name == "docs_only" else "full",
-                     use_cache=False, trace_path=None)
+        cls = AgentCopilot if name == "agent" else Copilot
+        cp = cls(dep, llm=make_llm("haiku"), mode="docs_only" if name == "docs_only" else "full",
+                 use_cache=False, trace_path=None)
 
         def ask(q: dict) -> dict:
             a = cp.ask(q["user"], q["question"])
