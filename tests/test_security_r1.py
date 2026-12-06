@@ -80,7 +80,11 @@ def test_memory_bombs_bounded_without_validator(toy_sqlite, toy_duck):
                 "SELECT zeroblob(500000) FROM n", "sqlite", toy_sqlite)
     assert not r.ok and "exceeds" in r.error
     r = execute("SELECT length(printf('%.*c', 900000000, 'x'))", "sqlite", toy_sqlite)
-    assert r.ok and r.rows == [(None,)]  # SQLITE_LIMIT_LENGTH: the engine refuses to build the string
+    # SQLITE_LIMIT_LENGTH: the engine refuses to build the string. Older SQLite returns NULL, newer releases
+    # (CPython 3.12.16's bundled one) raise "string or blob too big"; both are safe, a 900 MB string is not.
+    assert (r.ok and r.rows == [(None,)]) or (not r.ok and "too big" in r.error), (r.ok, r.rows, r.error)
+    r = execute("SELECT zeroblob(2000000000)", "sqlite", toy_sqlite)  # the refusal path, on any SQLite version
+    assert not r.ok and "too big" in r.error
     r = execute("SELECT repeat('x', 500000) FROM range(1000)", "duckdb", toy_duck)
     assert not r.ok and "exceeds" in r.error
 
