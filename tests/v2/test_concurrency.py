@@ -79,3 +79,28 @@ def test_answer_cache_is_bounded(tmp_path):
     cache.get(*first)  # a hit refreshes recency, so the entry survives the next insert
     cache.put(CacheEntry("maria", "one more", {}, fp, {}, frozenset(), "p"))
     assert first in cache.entries
+
+
+def test_disk_cache_concurrent_writes_of_one_key(tmp_path):
+    """Reviewed bug (round 2): every writer of a key used the same <key>.tmp, so two analysts asking the same
+    question at once got FileNotFoundError after the model call had succeeded."""
+    from analytics_agent.llm.cache import DiskCache
+
+    c = DiskCache(tmp_path / "c")
+    errs = hammer(lambda t, i: c.put("ab" * 32, {"text": f"{t}-{i}", "pad": "x" * 2000}), n_each=100)
+    assert not errs and c.get("ab" * 32)["text"]
+    assert not list((tmp_path / "c").rglob("*.tmp"))
+
+
+def test_directory_readers_during_writes():
+    """Reviewed bug (round 2): readers iterated the group and member sets that emit() was mutating
+    ('dictionary changed size during iteration')."""
+    d = Directory.from_config()
+
+    def step(t, i):
+        if t == 0:
+            d.add_member("dept-cdot", f"u{i}") if i % 2 else d.remove_member("dept-cdot", f"u{i - 1}")
+        else:
+            st = d.state
+            st.data_departments("maria"), st.principals("maria"), st.fingerprint("maria")
+    assert not hammer(step, n_threads=5, n_each=400)

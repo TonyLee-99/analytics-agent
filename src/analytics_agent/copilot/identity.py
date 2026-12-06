@@ -142,7 +142,11 @@ class Directory:
         with self._lock:
             ev = {"version": len(self.events) + 1, "ts": self.clock(), "type": type_, "payload": payload}
             self.events.append(ev)
-            self.state.apply(ev)
+            # copy-on-write: readers on other threads keep the state object they started with, never one
+            # that is half-way through an update
+            new = copy.deepcopy(self.state)
+            new.apply(ev)
+            self.state = new
             if self.log_path:
                 with open(self.log_path, "a") as f:
                     f.write(json.dumps(ev) + "\n")
@@ -192,13 +196,17 @@ class DirectoryReplica:
     def sync(self, now: float | None = None) -> int:
         now = self.source.clock() if now is None else now
         n = 0
+        new = None
         while self.applied < len(self.source.events):
             ev = self.source.events[self.applied]
             if ev["ts"] > now - self.lag_s:
                 break
-            self.state.apply(ev)
+            new = new or copy.deepcopy(self.state)  # copy-on-write, as in Directory.emit
+            new.apply(ev)
             self.applied += 1
             n += 1
+        if new is not None:
+            self.state = new
         return n
 
     def snapshot(self) -> DirState:

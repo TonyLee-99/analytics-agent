@@ -17,12 +17,16 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import os
+import tempfile
 from pathlib import Path
 from typing import Any
 
 from analytics_agent.config import CACHE_DIR
 from analytics_agent.prompts import PROMPT_VERSION
+
+log = logging.getLogger(__name__)
 
 PIPELINE_VERSION = PROMPT_VERSION
 
@@ -62,8 +66,18 @@ class DiskCache:
         return None
 
     def put(self, key: str, value: dict[str, Any]) -> None:
+        """Atomic and safe under concurrent writers of the same key: each write goes to its own temp file in
+        the same directory, then os.replace. A failed write is logged and dropped: the response was already
+        paid for and returned, so a cache problem must not turn it into an error."""
         p = self._path(key)
-        p.parent.mkdir(parents=True, exist_ok=True)
-        tmp = p.with_suffix(".tmp")
-        tmp.write_text(json.dumps(value, ensure_ascii=False))
-        tmp.replace(p)
+        tmp = None
+        try:
+            p.parent.mkdir(parents=True, exist_ok=True)
+            fd, tmp = tempfile.mkstemp(dir=p.parent, prefix=f".{key[:12]}.", suffix=".tmp")
+            with os.fdopen(fd, "w") as f:
+                f.write(json.dumps(value, ensure_ascii=False))
+            os.replace(tmp, p)
+        except OSError as e:
+            log.warning("cache write failed for %s: %s", key[:12], e)
+            if tmp and os.path.exists(tmp):
+                os.unlink(tmp)
