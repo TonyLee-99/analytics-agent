@@ -29,7 +29,7 @@ def test_copilot_applies_contract_and_traces_removal(tmp_path):
 
 
 def test_uncited_docs_answer_not_delivered(tmp_path):
-    """Reviewed bug: a documents answer with no citation at all (an invented policy) was delivered as answered."""
+    """Bug: a documents answer with no citation at all (an invented policy) was delivered as answered."""
     cp = small_copilot(tmp_path, llm=mock_llm(answer="Invented policy: all requests are resolved in one hour."))
     a = cp.ask("maria", "how are potholes fixed?")
     assert a.status != "answered" and "one hour" not in a.text

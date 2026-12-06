@@ -28,7 +28,7 @@ def test_spans_follow_genai_conventions_and_hold_no_text(tmp_path, monkeypatch):
     assert not any(text in raw for _, text, _ in DOCS.values()) and "42 requests; see" not in raw
 
 
-# Reviewed bug (round 3): every child span was exported as OK, so a failed warehouse call or model call looked
+# Bug: every child span was exported as OK, so a failed warehouse call or model call looked
 # like a successful step in a trace viewer.
 def _spans(tmp_path, monkeypatch, cp, q="how many pothole requests?"):
     out = tmp_path / "otel.jsonl"

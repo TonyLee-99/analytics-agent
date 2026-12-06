@@ -65,7 +65,7 @@ def test_unknown_or_inactive_user_gets_nothing(tmp_path):
 
 
 def test_stale_version_dropped(tmp_path):
-    """Reviewed bug: the recheck looked only at existence and ACL, so text replaced at the source (same ACL)
+    """Bug: the recheck looked only at existence and ACL, so text replaced at the source (same ACL)
     still reached the model from the lagged index."""
     clock, d, s, ix = small_deployment(tmp_path, lag_s=300)
     clock.t += 5
@@ -108,7 +108,7 @@ def test_delivery_discards_when_a_document_changes_during_the_answer(tmp_path):
 
 
 def test_update_right_after_retrieval_is_caught_at_delivery(tmp_path):
-    """Reviewed bug (round 2): the dependency was stamped with the source's version at recording time, not the
+    """Bug: the dependency was stamped with the source's version at recording time, not the
     one the recheck validated, so an update landing in between was delivered with delivery_check ok."""
     from .helpers import mock_llm, small_copilot
 

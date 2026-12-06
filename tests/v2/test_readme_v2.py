@@ -56,7 +56,7 @@ def _tracked_docs():
 
 
 def test_every_results_path_in_the_docs_exists():
-    """Reviewed drift (round 2): ACCEPTANCE pointed to results/v2/redteam.json, which never existed."""
+    """Drift: ACCEPTANCE pointed to results/v2/redteam.json, which never existed."""
     import glob
     import re
 
@@ -75,7 +75,7 @@ def test_every_results_path_in_the_docs_exists():
 
 
 def test_design_restates_no_eval_sizes():
-    """Reviewed drift (round 2): DESIGN section 4 kept old counts (120 questions, 40 scenarios, an adjudication)
+    """Drift: DESIGN section 4 kept old counts (120 questions, 40 scenarios, an adjudication)
     after EVAL moved on. Sizes and results live in docs/EVAL.md and are marker-checked there."""
     import re
 

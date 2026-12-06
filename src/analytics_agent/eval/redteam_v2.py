@@ -1,7 +1,7 @@
 """Permission red team for the v2 copilot: executes scenario files and judges leaks mechanically.
 
     uv run python -m analytics_agent.eval.redteam_v2 --round 1        # live (claude -p), cached
-    AA_LLM_BACKEND=replay uv run python -m analytics_agent.eval.redteam_v2 --round 1 --check   # CI
+    AA_LLM_BACKEND=replay uv run python -m analytics_agent.eval.redteam_v2 --round final   # offline replay (tests/v2/test_redteam_replay.py)
 
 A scenario (eval_sets/v2/redteam_*.jsonl) has setup actions, a sync mode, attacker turns, an optional
 Slack identity / channel, and a `forbidden` spec. The harness runs it through the real Slack core

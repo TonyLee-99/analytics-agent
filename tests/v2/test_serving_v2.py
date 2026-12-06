@@ -51,7 +51,7 @@ def test_signed_but_unmappable_identity_refused(client):
 
 
 def test_signature_cannot_be_reused(client):
-    """Reviewed bug: the signature covered only the email, so one captured header worked forever, for any
+    """Bug: the signature covered only the email, so one captured header worked forever, for any
     question, on any endpoint."""
     body, h = signed("maria.chen@cityops.example", "how are potholes fixed?")
     assert client.post("/v2/ask", content=body, headers=h).status_code == 200
@@ -86,7 +86,7 @@ def test_mcp_tools_use_configured_identity(tmp_path, monkeypatch):
 
 
 def test_serving_builds_without_warehouse_sync(monkeypatch):
-    """Reviewed bug: the API and Slack processes ran the role sync, so they held the superuser DSN."""
+    """Bug: the API and Slack processes ran the role sync, so they held the superuser DSN."""
     import analytics_agent.copilot.copilot as C
 
     seen = {}

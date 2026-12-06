@@ -126,7 +126,7 @@ def test_gateway_cannot_read_tables_directly(pg):
 
 
 def test_sync_role_is_least_privilege(pg):
-    """Reviewed bug: role sync ran inside the serving processes with the superuser DSN."""
+    """Bug: role sync ran inside the serving processes with the superuser DSN."""
     with psycopg.connect(pg["admin"], autocommit=True) as c:
         attrs = c.execute("SELECT rolsuper, rolbypassrls, rolcreatedb, rolinherit FROM pg_roles "
                           "WHERE rolname = 'copilot_sync'").fetchone()
@@ -141,7 +141,7 @@ def test_sync_role_is_least_privilege(pg):
 
 
 def test_removed_user_loses_mapping(env, pg):
-    """Reviewed bug: a user removed from the directory kept their role-table rows forever."""
+    """Bug: a user removed from the directory kept their role-table rows forever."""
     d, wh, _ = env
     st = Directory.from_config().state
     before = wh.query("maria", {"CDOT"}, PROBES[1]).rows

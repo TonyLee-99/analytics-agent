@@ -1,5 +1,5 @@
 """Deleting a document purges the persistent model-cache copies of prompts that contained it, also after a
-restart (reviewed gap, round 3): the doc -> cache-key map was memory-only while the responses persist on
+restart: the doc -> cache-key map was memory-only while the responses persist on
 disk, so a restarted process could not find them."""
 
 from analytics_agent.copilot.copilot import Copilot

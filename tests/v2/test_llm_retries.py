@@ -1,4 +1,4 @@
-"""Reviewed bug: no request deadline (one step could retry for ~17 minutes), every error retried alike, a sleep
+"""Bug: no request deadline (one step could retry for ~17 minutes), every error retried alike, a sleep
 after the last attempt, Retry-After ignored, network errors not retried, the prompt visible in `ps`."""
 
 import json

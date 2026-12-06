@@ -1,4 +1,4 @@
-"""Raw SQL cannot bypass the governed metric definition the question selected (reviewed bug, round 3).
+"""Raw SQL cannot bypass the governed metric definition the question selected.
 
 Reproduced before the fix: for "median time to close for completed requests only", SQL over every
 non-null closed_at (no Completed restriction) reached the warehouse: naming a variant was treated as

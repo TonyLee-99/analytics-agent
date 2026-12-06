@@ -1,4 +1,4 @@
-"""Reviewed bug: any exception inside Copilot.ask escaped with no reply to the user and no trace, and MCP
+"""Bug: any exception inside Copilot.ask escaped with no reply to the user and no trace, and MCP
 reported an outage as "denied". Every failure now returns an error answer with a trace id and a trace line."""
 
 import json
@@ -86,7 +86,7 @@ def test_any_exception_is_contained(tmp_path, exc):
 
 
 def test_warehouse_failure_result_is_not_cached(tmp_path):
-    """Reviewed bug (round 2): the real Warehouse returns ok=False instead of raising, and that degraded
+    """Bug: the real Warehouse returns ok=False instead of raising, and that degraded
     reply was cached as answered, so the question kept failing after the database came back."""
     from analytics_agent.copilot.warehouse import QueryResult
 
@@ -120,7 +120,7 @@ def test_guard_rejection_is_not_cached(tmp_path):
 
 
 def test_trace_write_failure_does_not_raise(tmp_path, monkeypatch):
-    """Reviewed bug (round 2): ask() 'never raises', but an OSError writing the trace escaped from _finish."""
+    """Bug: ask() 'never raises', but an OSError writing the trace escaped from _finish."""
     from analytics_agent.tracing import Trace
 
     def full(self, path):

@@ -65,7 +65,7 @@ def test_cors_closed_by_default():
 
 
 def test_readyz_is_503_not_500_when_config_is_missing(monkeypatch):
-    """Reviewed bug (round 2): in the container config/ was absent and /readyz raised (500)."""
+    """Bug: in the container config/ was absent and /readyz raised (500)."""
     import analytics_agent.copilot.config_check as cc
 
     def missing(*a, **k):
@@ -95,7 +95,7 @@ def test_eager_build_fails_start_up_on_bad_config(monkeypatch):
 
 
 def test_v1_endpoints_off_in_prod(monkeypatch):
-    """Reviewed bug (round 2): the v1 /ask endpoint has no identity and spends up to 8 model calls."""
+    """Bug: the v1 /ask endpoint has no identity and spends up to 8 model calls."""
     monkeypatch.setenv("AA_ENV", "prod")
     c = TestClient(app)
     assert c.post("/ask", json={"question": "how many orders?"}).status_code == 404

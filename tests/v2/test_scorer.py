@@ -1,6 +1,6 @@
 """The deterministic SQL scorer (eval/copilot_eval.rows_match) and the delivered-text check.
 
-Reviewed bug (round 3): numbers were matched as an unordered bag per row, so swapping two counts
+Bug: numbers were matched as an unordered bag per row, so swapping two counts
 (completed vs canceled) scored as correct, and integer counts were accepted within 1%."""
 
 from analytics_agent.eval.copilot_eval import key_value, rows_match, text_reports

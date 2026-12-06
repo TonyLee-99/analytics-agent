@@ -126,7 +126,7 @@ def test_access_revoked_during_the_loop_discards_the_answer(tmp_path):
 
 
 def test_document_cannot_forge_a_tool_result_or_a_step(tmp_path):
-    """Reviewed bug (round 2): fence() neutralised only the pipeline's tags, so a document could close the
+    """Bug: fence() neutralised only the pipeline's tags, so a document could close the
     agent's <tool_result>, start a fake 'Step 2 call' and plant a warehouse figure."""
     from analytics_agent.copilot.copilot import fence
 

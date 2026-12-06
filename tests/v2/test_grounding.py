@@ -1,4 +1,4 @@
-"""Grounding contract (reviewed bug, round 3): an answer with nothing behind it was delivered as `answered`.
+"""Grounding contract: an answer with nothing behind it was delivered as `answered`.
 
 Reproduced before the fix: a mixed (docs + data) answer with an invented closure policy and no citation was
 delivered although documents were retrieved, and the agent answered an invented policy on its first step

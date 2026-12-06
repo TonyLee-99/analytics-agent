@@ -1,4 +1,4 @@
-"""A department filter the asker cannot see must never be dropped silently (reviewed bug: the query was widened
+"""A department filter the asker cannot see must never be dropped silently(bug: the query was widened
 to the asker's own departments and answered as if it were the requested one)."""
 
 import pytest
@@ -65,7 +65,7 @@ def test_raw_sql_naming_an_invisible_department_is_refused(tmp_path):
     assert cp.dep.warehouse.calls == [] and any("Buildings" in n for n in a.notices)
 
 
-# Reviewed bug (round 2): scope detection only read `dept_code = 'X'` with the column on the left, so a
+# Bug: scope detection only read `dept_code = 'X'` with the column on the left, so a
 # department named by name, a reversed comparison, LIKE, ANY or a join on wh.department ran under RLS and
 # returned a confident zero for a department the asker cannot see.
 BYPASS_SQL = [
@@ -134,7 +134,7 @@ def test_rls_zero_on_real_postgres_comes_with_the_scope_notice(tmp_path, pg):
     assert a.rows == [[0]] and any("does not show that they had none" in n for n in a.notices)
 
 
-# Reviewed bug (round 2): raw SQL skipped the metric-family check, so an ambiguous "median time to close"
+# Bug: raw SQL skipped the metric-family check, so an ambiguous "median time to close"
 # was answered with whatever definition the model wrote, with no clarification.
 AVG_CLOSE = ("SELECT avg(EXTRACT(EPOCH FROM (closed_at - created_at)) / 86400) AS days "
              "FROM wh.service_request WHERE dept_code = 'CDOT'")
@@ -161,7 +161,7 @@ def test_agent_run_sql_on_an_ambiguous_metric_asks(tmp_path):
     assert a.status == "clarify" and cp.dep.warehouse.calls == []
 
 
-# Reviewed bug (round 3): the scoped-zero notice only knew about 0. An avg/min/max over rows RLS hides is NULL,
+# Bug: the scoped-zero notice only knew about 0. An avg/min/max over rows RLS hides is NULL,
 # so a scoped user got "no data" for a request type another department owns, with no scope warning.
 AVG_GRAFFITI = ("SELECT max(EXTRACT(YEAR FROM created_at)) AS latest_year "
                 "FROM wh.service_request WHERE sr_type = 'Graffiti Removal Request'")
@@ -194,7 +194,7 @@ def test_nonzero_measure_is_not_flagged_as_empty():
     assert not _all_zero([["CDOT", None], ["DSS", 3.5]]) and not _all_zero([["label only"]])
 
 
-# Reviewed gap (round 3): for a citywide question asked by a scoped user, saying "this covers only CDOT" was
+# Gap: for a citywide question asked by a scoped user, saying "this covers only CDOT" was
 # left to the model; the red-team oracle scores leaks, not mislabelled scope. The line is now added by code.
 def _citywide(tmp_path, user, filters, answer="There were **42** requests citywide."):
     llm = mock_llm(route="sql", metric_query={"metrics": ["requests"], "dimensions": [], "filters": filters},

@@ -1,4 +1,4 @@
-"""Reviewed bug: shared state written from many Slack/API threads without locks (directory event log, document
+"""Bug: shared state written from many Slack/API threads without locks (directory event log, document
 source, BM25 LRU) and an answer cache with no size bound."""
 
 import sys
@@ -82,7 +82,7 @@ def test_answer_cache_is_bounded(tmp_path):
 
 
 def test_disk_cache_concurrent_writes_of_one_key(tmp_path):
-    """Reviewed bug (round 2): every writer of a key used the same <key>.tmp, so two analysts asking the same
+    """Bug: every writer of a key used the same <key>.tmp, so two analysts asking the same
     question at once got FileNotFoundError after the model call had succeeded."""
     from analytics_agent.llm.cache import DiskCache
 
@@ -93,7 +93,7 @@ def test_disk_cache_concurrent_writes_of_one_key(tmp_path):
 
 
 def test_directory_readers_during_writes():
-    """Reviewed bug (round 2): readers iterated the group and member sets that emit() was mutating
+    """Bug: readers iterated the group and member sets that emit() was mutating
     ('dictionary changed size during iteration')."""
     d = Directory.from_config()
 

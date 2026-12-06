@@ -159,7 +159,7 @@ def test_markdown_is_converted_to_slack_mrkdwn():
     assert "**" not in to_mrkdwn("**a** and __b__")
 
 
-# ---------------------------------------------------------------- regression tests for reviewed bugs
+# ---------------------------------------------------------------- regression tests for fixed bugs
 def test_bot_in_channel_does_not_force_ephemeral(bot):
     """The bot is always a channel member; it used to map to "unentitled" and made every answer ephemeral."""
     emu, core, app, _ = bot

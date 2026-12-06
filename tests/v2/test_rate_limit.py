@@ -1,4 +1,4 @@
-"""Reviewed bug: the only control on model spend was a lifetime call budget shared by everyone, so one user in
+"""Bug: the only control on model spend was a lifetime call budget shared by everyone, so one user in
 a loop could exhaust it for all. Each user now has a per-minute limit; over it, no model call is made."""
 
 from .helpers import mock_llm, small_copilot
