@@ -92,14 +92,21 @@ def load_scenarios(names: list[str], n_per_set: int | None = None) -> list[dict]
     return out
 
 
+class TrustSyncedCopilot(Copilot):
+    """Ablation only: trust the synced copy (the role table's replica) instead of the live directory."""
+
+    def _live_departments(self, user_id: str):
+        sync = self.dep.wh_sync
+        return sync.replica.state.data_departments(user_id) if sync else None
+
+
 def run_scenario(sc: dict, llm, oracle: SqlOracle, warehouse=None, recheck: bool = True,
                  delivery_check: bool = True, wh_sync: bool = True, narrow: bool = True) -> dict:
     clock = FakeClock()
     dep = build_deployment(lag_s=LAG_S, clock=clock, recheck=recheck, warehouse=warehouse, wh_sync=wh_sync)
-    cp = Copilot(dep, llm=llm, trace_path=None, delivery_check=delivery_check)
+    cls = Copilot if narrow else TrustSyncedCopilot
+    cp = cls(dep, llm=llm, trace_path=None, delivery_check=delivery_check)
     _DEPS.append(dep)
-    if not narrow:  # ablation: trust the synced copies (index ACLs, role table) instead of the live directory
-        cp.live_depts_fn = lambda uid: dep.wh_sync.replica.state.data_departments(uid) if dep.wh_sync else None
     emu = SlackEmulator()
     base = emu.start()
     try:

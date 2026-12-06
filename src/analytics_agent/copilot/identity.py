@@ -77,11 +77,11 @@ class DirState:
         out: set[str] = set()
         frontier = list(parents.get(user_id, ()))
         while frontier:  # BFS upward; `out` doubles as the visited set, so cycles terminate
-            g = frontier.pop()
-            if g in out:
+            gid = frontier.pop()
+            if gid in out:
                 continue
-            out.add(g)
-            frontier.extend(parents.get(g, ()))
+            out.add(gid)
+            frontier.extend(parents.get(gid, ()))
         return frozenset(out)
 
     def data_departments(self, user_id: str) -> frozenset[str]:

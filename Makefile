@@ -112,6 +112,7 @@ pack-v2:          ## after live runs: refresh the committed LLM replay cache
 
 check:            ## OFFLINE: lint + unit/permission tests + eval gate (replay backend, zero LLM calls)
 	$(UV) run ruff check src tests scripts/v2
+	$(UV) run mypy src/analytics_agent/copilot --ignore-missing-imports --disable-error-code import-untyped
 	AA_LLM_BACKEND=replay AA_MAX_CLAUDE_CALLS=0 $(UV) run pytest -q tests/v2
 	AA_LLM_BACKEND=replay AA_MAX_CLAUDE_CALLS=0 AA_MODEL=mock $(UV) run pytest -q tests --ignore=tests/v2 --ignore=tests/test_regression_gate.py
 	AA_MAX_CLAUDE_CALLS=0 $(UV) run pytest -q tests/test_regression_gate.py

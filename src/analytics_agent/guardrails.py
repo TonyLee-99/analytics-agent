@@ -186,7 +186,7 @@ def validate_sql(sql: str, dialect: str, allowed_tables: list[str] | None = None
                     if not a.is_string and float(a.this) > MAX_SIZE_ARG:
                         errors.append(f"size argument of {fname}() exceeds {MAX_SIZE_ARG}")
             continue
-        for i in SIZE_FUNCS[fname]:
+        for i in SIZE_FUNCS[fname] or []:
             if i >= len(args):
                 continue
             a = args[i]

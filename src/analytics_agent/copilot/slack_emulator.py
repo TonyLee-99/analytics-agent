@@ -128,7 +128,7 @@ class SlackEmulator:
 
     def action_body(self, user_id: str, channel: str, action_id: str, value: str, message_ts: str,
                     selected: str | None = None) -> dict[str, Any]:
-        action = {"action_id": action_id, "block_id": "feedback", "type": "button", "value": value}
+        action: dict[str, Any] = {"action_id": action_id, "block_id": "feedback", "type": "button", "value": value}
         if selected is not None:
             action = {"action_id": action_id, "block_id": "feedback", "type": "static_select",
                       "selected_option": {"value": selected, "text": {"type": "plain_text", "text": selected}}}

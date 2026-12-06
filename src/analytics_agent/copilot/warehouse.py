@@ -286,6 +286,8 @@ def relations_ok(admin_dsn: str = PG_ADMIN_DSN) -> dict[str, Any]:
             "SELECT r.rolname, m.inherit_option, m.set_option, m.admin_option FROM pg_auth_members m "
             "JOIN pg_roles r ON r.oid = m.roleid JOIN pg_roles g ON g.oid = m.member "
             "WHERE g.rolname = 'copilot_gateway'").fetchall()
+    if gw is None:
+        raise RuntimeError("copilot_gateway role missing; run setup_security (make pg-load)")
     return {"gateway": dict(zip(["super", "inherit", "bypassrls", "createrole", "createdb"], gw, strict=True)),
             "gateway_table_privileges": [r[0] for r in gw_privs], "policies": policies, "rls": dict(rls),
             "user_relations": sorted(r[0] for r in user_grants), "gateway_memberships": memberships,

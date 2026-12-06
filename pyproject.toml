@@ -27,7 +27,11 @@ dependencies = [
 embed = ["sentence-transformers==6.2.0"]
 
 [dependency-groups]
-dev = ["pytest==9.2.0", "ruff==0.17.3"]
+dev = [
+    "mypy==1.17.1",
+    "pytest==9.2.0",
+    "ruff==0.17.3",
+]
 
 [build-system]
 requires = ["hatchling"]

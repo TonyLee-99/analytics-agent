@@ -124,7 +124,7 @@ class Embedder:
 
     def __init__(self, cache: EmbeddingCache | None = None):
         self.cache = cache or EmbeddingCache()
-        self._model = None
+        self._model: Any = None
 
     @property
     def replay(self) -> bool:
@@ -146,7 +146,7 @@ class Embedder:
                 raise ReplayEmbedMiss(f"{len(missing)} {kind} embeddings not cached (replay mode)")
             for i, v in zip(missing, self._embed([prepared[i] for i in missing]), strict=True):
                 self.cache.put(keys[i], v / (np.linalg.norm(v) or 1.0))
-        return np.stack([self.cache.get(k) for k in keys])
+        return np.stack([self.cache.get(k) for k in keys])  # type: ignore[misc]  # all present after the fill
 
 
 class IndexSync:
@@ -196,9 +196,9 @@ class IndexSync:
             self.doc_chunks[doc.doc_id] = ids
             self.doc_acl[doc.doc_id] = doc.acl
             self.doc_version[doc.doc_id] = doc.version
-            vecs = self.embedder.embed([self.chunks[i].text for i in ids]) if ids else []
-            for i, v in zip(ids, vecs, strict=True):
-                self.vectors[i] = v
+            vecs: Any = self.embedder.embed([self.chunks[cid].text for cid in ids]) if ids else []
+            for cid, v in zip(ids, vecs, strict=True):
+                self.vectors[cid] = v
             self.stats["upserts"] += 1
         elif ev["type"] == "acl_change":
             if p["doc_id"] in self.doc_acl:

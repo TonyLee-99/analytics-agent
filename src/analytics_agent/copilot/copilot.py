@@ -228,11 +228,20 @@ class Copilot:
         self.llm_deps: dict[str, set[str]] = {}  # doc_id -> LLM cache keys whose prompt contained its text
         self.purge_llm_on_delete = purge_llm_on_delete
         self.purged_llm_keys: list[str] = []
-        self.live_depts_fn = None  # ablation hook only (red team): replaces the live entitlement lookup
+        self._catalog_text: str | None = None
         dep.index.on_purge.append(self._purge_llm_for_doc)
 
     # ------------------------------------------------------------ helpers
+    def _live_departments(self, user_id: str) -> frozenset[str]:
+        """Entitlements from the live directory at question time (the red-team ablation overrides this)."""
+        return self.dep.directory.state.data_departments(user_id)
+
     def _catalog(self) -> str:
+        if self._catalog_text is None:  # the layer and sr_types are fixed for the process; built once
+            self._catalog_text = self._build_catalog()
+        return self._catalog_text
+
+    def _build_catalog(self) -> str:
         lines = [self.layer.catalog_text()]
         types = json.loads((ROOT / "config" / "sr_types.json").read_text())
         lines.append("sr_type VALUES (exact spelling, owner dept): " + "; ".join(
@@ -341,7 +350,7 @@ class Copilot:
                 return self._finish(a, trace, t0, store=False)
             trace.attrs["cache"] = "miss"
 
-        live_depts = self.live_depts_fn(user_id) if self.live_depts_fn else st.data_departments(user_id)
+        live_depts = self._live_departments(user_id)
         plan = self._plan(trace, user, question, live_depts)
         route = plan.get("route", "both")
         if os.environ.get("AA_DISABLE_SQL") and route in ("sql", "both"):

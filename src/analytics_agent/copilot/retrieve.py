@@ -14,6 +14,7 @@ import threading
 from collections import OrderedDict
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 from rank_bm25 import BM25Okapi
@@ -74,7 +75,7 @@ class Reranker:
     def __init__(self, path: Path = RERANK_CACHE_PATH):
         self.path = path
         self.scores: dict[str, float] = json.loads(path.read_text()) if path.exists() else {}
-        self._model = None
+        self._model: Any = None
         self.dirty = False
 
     def score(self, query: str, chunks: list[Chunk]) -> list[float]:

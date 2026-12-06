@@ -55,7 +55,7 @@ def _canonical(email: str, ts: str, method: str, path: str, body: bytes) -> byte
 
 
 def sign(email: str, ts: str, method: str, path: str, body: bytes, secret: str | None = None) -> str:
-    key = (secret or os.environ.get("AA_PROXY_SECRET", "")).encode()
+    key = str(secret or os.environ.get("AA_PROXY_SECRET") or "").encode()
     return hmac.new(key, _canonical(email, ts, method, path, body), hashlib.sha256).hexdigest()
 
 
