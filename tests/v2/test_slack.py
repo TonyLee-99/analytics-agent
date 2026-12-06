@@ -157,3 +157,109 @@ def test_markdown_is_converted_to_slack_mrkdwn():
     out = to_mrkdwn("## Result\n**4,211** (*street* 3,183), see [portal](https://x.test/d)\n- a\n`**raw**`")
     assert out == "*Result*\n*4,211* (_street_ 3,183), see <https://x.test/d|portal>\n• a\n`**raw**`"
     assert "**" not in to_mrkdwn("**a** and __b__")
+
+
+# ---------------------------------------------------------------- regression tests for reviewed bugs
+def test_bot_in_channel_does_not_force_ephemeral(bot):
+    """The bot is always a channel member; it used to map to "unentitled" and made every answer ephemeral."""
+    emu, core, app, _ = bot
+    emu.channels["C7"] = ["ULENA", "UMARIA", emu.bot_user]
+    ev = {"type": "app_mention", "channel": "C7", "user": "UMARIA", "text": "<@U0BOT> pothole crews target", "ts": "9.1"}
+    send(app, emu, ev, "Ev13")
+    assert core.log[-1]["delivery"] == "public"
+    assert None not in core.log[-1]["audience"]
+
+
+def test_other_bot_in_channel_still_counts_as_unentitled(bot):
+    emu, core, app, _ = bot
+    emu.add_user("UARCHIVER", None, "archiver", is_bot=True)
+    emu.channels["C8"] = ["ULENA", "UMARIA", "UARCHIVER"]
+    ev = {"type": "app_mention", "channel": "C8", "user": "UMARIA", "text": "<@U0BOT> pothole crews target", "ts": "10.1"}
+    send(app, emu, ev, "Ev14")
+    assert core.log[-1]["delivery"] == "ephemeral"
+
+
+def _clarify_bot(tmp_path):
+    from analytics_agent.copilot import prompts as P
+    from analytics_agent.llm.mock import MockLLM
+
+    from .helpers import small_copilot
+
+    planned = []
+
+    def responder(system, prompt, sample):
+        if system == P.PLAN_SYSTEM:
+            q = prompt.split("Question: ", 1)[1].split("\n", 1)[0]
+            planned.append(q)
+            mq = ({"metrics": ["median_days_to_close_completed"], "dimensions": [], "filters": []}
+                  if "time to close" in q else {"metrics": ["requests_created"], "dimensions": [], "filters": []})
+            return "```json\n" + json.dumps({"route": "sql", "search_query": "", "metric_query": mq,
+                                               "metric_evidence": {}, "raw_sql": None,
+                                               "departments_requested": []}) + "\n```"
+        return "There were **42** requests."
+
+    return small_copilot(tmp_path, llm=MockLLM(responder)), planned
+
+
+@pytest.fixture()
+def clarify_bot(tmp_path):
+    emu = SlackEmulator()
+    base = emu.start()
+    cp, planned = _clarify_bot(tmp_path)
+    for uid, u in cp.dep.directory.state.users.items():
+        emu.add_user(f"U{uid.upper()}", u["email"], u["name"])
+    client = WebClient(token="xoxb-test", base_url=base)
+    now = [1000.0]
+    core = SlackCopilot(cp, client, emu.team_id, feedback_path=tmp_path / "fb.jsonl", clock=lambda: now[0])
+    app = build_app(core, "xoxb-test", client, testing=True)
+    yield emu, core, app, planned, now
+    emu.stop()
+
+
+def test_dm_clarify_followup_top_level(clarify_bot):
+    """In a DM the natural reply to a clarification is a new top-level message; it used to be planned alone."""
+    emu, core, app, planned, now = clarify_bot
+    send(app, emu, dm("UMARIA", "median time to close for potholes", ts="20.1"), "Ev20")
+    assert core.log[-1]["answer"].status == "clarify"
+    send(app, emu, dm("UMARIA", "completed only", ts="20.2"), "Ev21")
+    assert planned[-1] == "median time to close for potholes (completed only)"
+    assert core.log[-1]["answer"].status == "answered"
+
+
+def test_thread_clarify_not_merged_across_users(clarify_bot):
+    emu, core, app, planned, now = clarify_bot
+    emu.channels["C9"] = ["UMARIA", "ULENA"]
+    ev = {"type": "app_mention", "channel": "C9", "user": "UMARIA", "text": "<@U0BOT> median time to close for potholes",
+          "ts": "21.1"}
+    send(app, emu, ev, "Ev22")
+    other = {"type": "app_mention", "channel": "C9", "user": "ULENA", "text": "<@U0BOT> how many rodent requests",
+             "ts": "21.2", "thread_ts": "21.1"}
+    send(app, emu, other, "Ev23")
+    assert planned[-1] == "how many rodent requests"
+    mine = {"type": "message", "channel": "C9", "user": "UMARIA", "text": "completed only", "ts": "21.3",
+            "thread_ts": "21.1"}
+    send(app, emu, mine, "Ev24")
+    assert planned[-1] == "median time to close for potholes (completed only)"
+
+
+def test_clarify_expires(clarify_bot):
+    emu, core, app, planned, now = clarify_bot
+    send(app, emu, dm("UMARIA", "median time to close for potholes", ts="22.1"), "Ev25")
+    now[0] += 3600
+    send(app, emu, dm("UMARIA", "how many requests", ts="22.2"), "Ev26")
+    assert planned[-1] == "how many requests"
+
+
+def test_model_text_escaped_for_slack(bot):
+    """Model text can carry <!channel> or a crafted link; only citation URLs may become links, nothing unfurls."""
+    from analytics_agent.copilot.slack_app import safe_mrkdwn
+
+    out = safe_mrkdwn("see <!channel> and [x](https://evil.test/?d=1) and [doc](https://example.test/pub-1) a&b",
+                      allowed_urls={"https://example.test/pub-1"})
+    assert "<!channel>" not in out and "&lt;!channel&gt;" in out
+    assert "evil.test" not in out
+    assert "<https://example.test/pub-1|doc>" in out and "a&amp;b" in out
+    emu, core, app, _ = bot
+    send(app, emu, dm("UMARIA", "how are potholes fixed?"), "Ev27")
+    post = [c for c in emu.calls if c[0] == "chat.postMessage"][-1][1]
+    assert str(post.get("unfurl_links")).lower() in ("false", "0") and str(post.get("unfurl_media")).lower() in ("false", "0")

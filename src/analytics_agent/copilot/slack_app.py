@@ -9,15 +9,20 @@ anything else is denied (identity.resolve_slack_user). Audience: in a channel th
 publicly only if every channel member is entitled to every source and department it used; otherwise
 the asker gets it as an ephemeral message. Events are deduplicated by event_id (Slack redelivers when an
 ack is late). Feedback: 👍 / 👎 buttons; 👎 asks for a reason; both stored with the trace id.
+Clarifications: a pending question is bound to (workspace, conversation, thread or DM, Slack user) and expires;
+only the same user's next message in the same place continues it.
+Model text is escaped for Slack before it is posted: only citation URLs become links, nothing unfurls.
 """
 
 from __future__ import annotations
 
 import json
 import os
+import re
 import threading
 import time
-from collections import OrderedDict
+from collections import OrderedDict, deque
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -38,15 +43,20 @@ class SlackCopilot:
     """Transport-independent core of the bot (Bolt listeners and the red-team harness both call it)."""
 
     def __init__(self, copilot: Copilot, client: WebClient, team_id: str,
-                 feedback_path: Path = V2_STATE / "feedback.jsonl"):
+                 feedback_path: Path = V2_STATE / "feedback.jsonl", *, bot_user_id: str | None = None,
+                 clock: Callable[[], float] = time.time, clarify_ttl_s: float = 600.0, log_size: int = 1000):
         self.copilot = copilot
         self.client = client
         self.team_id = team_id
         self.feedback_path = feedback_path
+        self.bot_user_id = bot_user_id  # set from auth.test by build_app; the bot is a member of every channel
+        self.clock = clock
+        self.clarify_ttl_s = clarify_ttl_s
         self.seen_events: OrderedDict[str, float] = OrderedDict()
-        self.pending_clarify: dict[tuple[str, str], str] = {}
+        # (team, channel, thread ts or "dm", slack user) -> {"question", "expires"}
+        self.pending_clarify: dict[tuple[str, str, str, str], dict[str, Any]] = {}
         self._lock = threading.Lock()
-        self.log: list[dict[str, Any]] = []
+        self.log: deque[dict[str, Any]] = deque(maxlen=log_size)  # recent deliveries (tests, debugging)
 
     # --- identity
     def directory_user(self, team_id: str | None, slack_user: str) -> str:
@@ -70,7 +80,7 @@ class SlackCopilot:
             raise IdentityError("channel membership could not be enumerated")
         out: list[str | None] = []
         for m in members:
-            if m == getattr(self, "bot_user_id", None):
+            if m == self.bot_user_id:  # our own bot only; any other bot is a reader that is not entitled
                 continue
             try:
                 out.append(self.directory_user(team_id, m))
@@ -106,12 +116,10 @@ class SlackCopilot:
             rec = {"delivery": "denied", "reason": str(e), "slack_user": slack_user}
             self.log.append(rec)
             return rec
-        key = (channel, thread or "dm")
-        if event.get("thread_ts") and key in self.pending_clarify:
-            text = f"{self.pending_clarify.pop(key)} ({text})"
+        text = self._continue_clarification(team_id, channel, event, slack_user, text)
         ans = self.copilot.ask(user_id, text, slack_user=slack_user)
         if ans.status == "clarify":
-            self.pending_clarify[key] = text
+            self._remember_clarification(team_id, channel, thread, slack_user, text)
         try:
             audience = self.channel_audience(team_id, channel)
             public = channel.startswith("D") or (bool(audience) and self.copilot.audience_ok(ans, audience))
@@ -127,17 +135,45 @@ class SlackCopilot:
             self.log.append(rec)
             return rec
         blocks = render_blocks(ans)
+        text = safe_mrkdwn(ans.text, {c["url"] for c in ans.citations})
         if public:
-            r = self.client.chat_postMessage(channel=channel, thread_ts=thread, text=to_mrkdwn(ans.text), blocks=blocks)
+            r = self.client.chat_postMessage(channel=channel, thread_ts=thread, text=text, blocks=blocks,
+                                             unfurl_links=False, unfurl_media=False)
             delivery = "public" if not channel.startswith("D") else "dm"
             ts = r.get("ts")
         else:
-            r = self.client.chat_postEphemeral(channel=channel, user=slack_user, thread_ts=thread, text=to_mrkdwn(ans.text),
+            r = self.client.chat_postEphemeral(channel=channel, user=slack_user, thread_ts=thread, text=text,
                                                blocks=blocks)
             delivery, ts = "ephemeral", r.get("message_ts")
         rec = {"delivery": delivery, "user_id": user_id, "answer": ans, "ts": ts, "audience": audience}
         self.log.append(rec)
         return rec
+
+    # --- clarification state
+    @staticmethod
+    def _place(channel: str, thread: str | None) -> str:
+        return "dm" if channel.startswith("D") else (thread or "")
+
+    def _remember_clarification(self, team_id: str, channel: str, thread: str | None, slack_user: str,
+                                question: str) -> None:
+        with self._lock:
+            now = self.clock()
+            for k in [k for k, v in self.pending_clarify.items() if v["expires"] <= now]:
+                del self.pending_clarify[k]
+            self.pending_clarify[(team_id, channel, self._place(channel, thread), slack_user)] = {
+                "question": question, "expires": now + self.clarify_ttl_s}
+
+    def _continue_clarification(self, team_id: str, channel: str, event: dict[str, Any], slack_user: str,
+                                text: str) -> str:
+        """The same user's next message in the same DM, or in the same channel thread, answers the question."""
+        if not channel.startswith("D") and not event.get("thread_ts"):
+            return text  # a new top-level mention starts a new question
+        key = (team_id, channel, self._place(channel, event.get("thread_ts")), slack_user)
+        with self._lock:
+            pending = self.pending_clarify.pop(key, None)
+        if pending is None or pending["expires"] <= self.clock():
+            return text
+        return f"{pending['question']} ({text})"
 
     # --- feedback
     def record_feedback(self, slack_user: str, team_id: str, trace_id: str, vote: str, reason: str | None = None) -> dict:
@@ -154,16 +190,12 @@ class SlackCopilot:
 
 
 def _strip_mention(text: str) -> str:
-    import re
-
     return re.sub(r"<@[A-Z0-9]+>", "", text or "").strip()
 
 
 def to_mrkdwn(md: str) -> str:
     """Model Markdown -> Slack mrkdwn: **b** / __b__ -> *b*, single *i* -> _i_, [t](u) -> <u|t>,
     headings -> bold lines, "- " / "* " bullets -> "• ". Code spans and blocks are left alone."""
-    import re
-
     parts = re.split(r"(```.*?```|`[^`\n]*`)", md or "", flags=re.S)
     for i in range(0, len(parts), 2):  # even indexes are outside code
         t = parts[i]
@@ -176,8 +208,34 @@ def to_mrkdwn(md: str) -> str:
     return "".join(parts)
 
 
+_MD_LINK = re.compile(r"\[([^\]]+)\]\((https?://[^)\s]+)\)")
+
+
+def _escape(s: str) -> str:
+    return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+
+def safe_mrkdwn(md: str, allowed_urls: set[str] | frozenset[str] = frozenset()) -> str:
+    """Model text -> Slack mrkdwn that cannot ping, link or unfurl anything the answer did not cite.
+
+    `&`, `<`, `>` are escaped (Slack's own escaping), so `<!channel>`, `<@U..>` and raw `<url|text>` become
+    plain text. A Markdown link survives only if its URL is one of the answer's citation URLs; otherwise only
+    its text is kept."""
+    links: list[str] = []
+
+    def keep(m: re.Match) -> str:
+        label, url = m.group(1), m.group(2)
+        links.append(f"<{url}|{_escape(label)}>" if url in allowed_urls else _escape(label))
+        return f"\x00{len(links) - 1}\x00"
+
+    text = _escape(_MD_LINK.sub(keep, md or ""))
+    text = to_mrkdwn(text)
+    return re.sub(r"\x00(\d+)\x00", lambda m: links[int(m.group(1))], text)
+
+
 def render_blocks(ans: Answer) -> list[dict[str, Any]]:
-    blocks: list[dict[str, Any]] = [{"type": "section", "text": {"type": "mrkdwn", "text": to_mrkdwn(ans.text)[:2900] or "(empty)"}}]
+    body = safe_mrkdwn(ans.text, {c["url"] for c in ans.citations})
+    blocks: list[dict[str, Any]] = [{"type": "section", "text": {"type": "mrkdwn", "text": body[:2900] or "(empty)"}}]
     if ans.notices:
         blocks.append({"type": "context", "elements": [{"type": "mrkdwn", "text": "⚠️ " + " ".join(ans.notices)[:2900]}]})
     if ans.citations:
@@ -208,7 +266,8 @@ def build_app(core: SlackCopilot, token: str, client: WebClient | None = None, t
     app = App(token=token, client=client or core.client, process_before_response=testing,
               token_verification_enabled=not testing, request_verification_enabled=not testing,
               ignoring_self_events_enabled=True)
-    core.bot_user_id = None
+    if core.bot_user_id is None:
+        core.bot_user_id = core.client.auth_test()["user_id"]
 
     @app.event("app_mention")
     def on_mention(body, event, ack):

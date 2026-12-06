@@ -33,6 +33,8 @@ class SlackEmulator:
         self.page_size = 200  # conversations.members page size (tests shrink it to exercise pagination)
         self._ts = itertools.count(1)
         self._server: ThreadingHTTPServer | None = None
+        # like real Slack: the app's own bot user exists and is a member of every channel it is mentioned in
+        self.add_user(bot_user, None, "copilot", is_bot=True)
 
     # --- directory of Slack users
     def add_user(self, user_id: str, email: str | None, name: str = "", **flags: Any) -> dict[str, Any]:
@@ -61,6 +63,8 @@ class SlackEmulator:
             if ch not in self.channels:
                 return 200, {"ok": False, "error": "channel_not_found"}, {}
             members = list(self.channels[ch])
+            if self.bot_user not in members:
+                members.append(self.bot_user)
             start = int(args.get("cursor") or 0)
             page = members[start:start + self.page_size]
             nxt = str(start + self.page_size) if start + self.page_size < len(members) else ""
