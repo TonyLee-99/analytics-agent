@@ -361,6 +361,17 @@ class Copilot:
         self.llm_deps: dict[str, set[str]] = {}  # doc_id -> LLM cache keys whose prompt contained its text
         self.purge_llm_on_delete = purge_llm_on_delete
         self.purged_llm_keys: list[str] = []
+        # The reverse index has to outlive the process: cached responses persist on disk, so after a restart a
+        # memory-only map could not find the copies of a deleted document. Append-only JSONL next to the cache
+        # (one line per dependency, one per purge), so several workers can share it without rewriting it.
+        cache = getattr(self.llm, "cache", None)
+        root = getattr(cache, "root", None)
+        self._dep_index: Path | None = Path(root) / "doc_deps.jsonl" if purge_llm_on_delete and root else None
+        self._dep_lock = threading.Lock()
+        self._dep_seen: set[tuple[str, str]] = set()
+        if self._dep_index is not None:
+            for d, keys in self._read_dep_index().items():
+                self.llm_deps.setdefault(d, set()).update(keys)
         self._catalog_text: str | None = None
         dep.index.on_purge.append(self._purge_llm_for_doc)
 
@@ -400,8 +411,34 @@ class Copilot:
             q.append(now)
             return True
 
+    def _read_dep_index(self) -> dict[str, set[str]]:
+        out: dict[str, set[str]] = {}
+        if self._dep_index is None or not self._dep_index.exists():
+            return out
+        for line in self._dep_index.read_text().splitlines():
+            try:
+                r = json.loads(line)
+            except ValueError:
+                continue  # a torn last line from a crashed writer
+            if "purge" in r:
+                out.pop(r["purge"], None)
+            elif "doc_id" in r and "key" in r:
+                out.setdefault(r["doc_id"], set()).add(r["key"])
+        return out
+
+    def _append_dep_index(self, rows: list[dict]) -> None:
+        if self._dep_index is None or not rows:
+            return
+        try:
+            self._dep_index.parent.mkdir(parents=True, exist_ok=True)
+            with self._dep_lock, open(self._dep_index, "a") as f:
+                f.write("".join(json.dumps(r) + "\n" for r in rows))
+        except OSError as e:
+            _log.error("doc dependency index write failed: %s", e)
+
     def _purge_llm_for_doc(self, doc_id: str) -> None:
-        keys = self.llm_deps.pop(doc_id, set())
+        keys = self.llm_deps.pop(doc_id, set()) | self._read_dep_index().get(doc_id, set())  # incl. other workers
+        self._dep_seen = {x for x in self._dep_seen if x[0] != doc_id}
         if not keys:
             return
         self.purged_llm_keys.extend(sorted(keys))
@@ -411,6 +448,7 @@ class Copilot:
                 p = cache._path(k)
                 if p.exists():
                     p.unlink()
+            self._append_dep_index([{"purge": doc_id, "keys": sorted(keys)}])
 
     def _llm(self, trace: Trace, step: str, system: str, prompt: str):
         d: Deadline = trace.deadline  # type: ignore[attr-defined]
@@ -762,8 +800,13 @@ class Copilot:
 
     def _track_llm_deps(self, doc_deps: dict[str, int], system: str, prompt: str) -> None:
         key = v2_key(getattr(self.llm, "backend", ""), self.llm.model, system, prompt, 0)
+        new = []
         for d in doc_deps:
             self.llm_deps.setdefault(d, set()).add(key)
+            if (d, key) not in self._dep_seen:
+                self._dep_seen.add((d, key))
+                new.append({"doc_id": d, "key": key})
+        self._append_dep_index(new)
 
     def authorised(self, user_id: str, doc_deps: dict[str, int], depts: set[str]) -> tuple[bool, str]:
         st = self.dep.directory.state
