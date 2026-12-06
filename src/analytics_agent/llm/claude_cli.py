@@ -15,6 +15,7 @@ import time
 from analytics_agent.config import ROOT
 from analytics_agent.llm.base import LLMError, LLMResponse
 from analytics_agent.llm.cache import DiskCache, ReplayMiss, cache_key, strict_replay
+from analytics_agent.llm.deadline import FATAL_HTTP, RETRYABLE_HTTP, Deadline, DeadlineExceeded, backoff
 from analytics_agent.llm.ledger import Ledger
 
 SANDBOX = ROOT / ".llm_sandbox"  # neutral empty cwd: no CLAUDE.md / project settings get picked up
@@ -31,9 +32,11 @@ class ClaudeCLIClient:
         self.cache = cache or DiskCache()
         self.ledger = ledger or Ledger()
 
-    def _cmd(self, system: str, prompt: str) -> list[str]:
+    def _cmd(self, system: str) -> list[str]:
+        # the prompt goes on stdin: argv is visible to every local user through `ps`, and prompts carry
+        # documents and warehouse rows
         return [
-            "claude", "-p", prompt,
+            "claude", "-p",
             "--model", self.model,
             "--output-format", "json",
             "--system-prompt", system,
@@ -44,7 +47,8 @@ class ClaudeCLIClient:
             "--disable-slash-commands",
         ]
 
-    def complete(self, system: str, prompt: str, *, sample: int = 0, tag: str = "") -> LLMResponse:
+    def complete(self, system: str, prompt: str, *, sample: int = 0, tag: str = "",
+                 deadline: Deadline | None = None) -> LLMResponse:
         # Temperature is not exposed by the CLI; the API default (1.0) applies, so extra samples differ.
         key = cache_key(backend=self.backend, model=self.model, system=system, prompt=prompt, sample=sample)
         hit = self.cache.get(key)
@@ -52,24 +56,33 @@ class ClaudeCLIClient:
             return LLMResponse(**{**hit, "cached": True})
         if strict_replay():
             raise ReplayMiss(f"{self.model}: prompt not in cache (key {key[:12]}) under AA_STRICT_REPLAY")
-        resp = self._invoke(system, prompt, tag)
+        resp = self._invoke(system, prompt, tag, deadline=deadline)
         self.cache.put(key, resp.to_dict())
         return resp
 
-    def _invoke(self, system: str, prompt: str, tag: str = "") -> LLMResponse:
-        """One live CLI call with retries; no caching (callers cache under their own keys)."""
+    def _invoke(self, system: str, prompt: str, tag: str = "", deadline: Deadline | None = None) -> LLMResponse:
+        """One live CLI call with retries; no caching (callers cache under their own keys).
+
+        Each attempt runs for min(timeout_s, time left on the deadline). Auth and request errors fail at once;
+        timeouts, empty or unparseable output and overload/5xx statuses are retried with jittered backoff, but
+        only while the backoff fits in the time left, and never with a sleep after the last attempt."""
         self.ledger.reserve(self.backend)
         SANDBOX.mkdir(exist_ok=True)
-        last_err = ""
+        last_err = "no attempt made"
         for attempt in range(self.max_retries + 1):
-            t0 = time.time()
+            timeout = self.timeout_s if deadline is None else min(self.timeout_s, deadline.remaining())
+            if timeout <= 0:
+                raise DeadlineExceeded(f"claude CLI: request deadline passed after {attempt} attempts: {last_err}")
+            t0 = time.monotonic()
+            retryable = True
             try:
-                proc = subprocess.run(self._cmd(system, prompt), cwd=SANDBOX, capture_output=True, text=True,
-                                      timeout=self.timeout_s)
+                proc = subprocess.run(self._cmd(system), input=prompt, cwd=SANDBOX, capture_output=True,
+                                      text=True, timeout=timeout)
                 out = json.loads(proc.stdout) if proc.stdout.strip() else {}
+                last_err = "" if out else f"exit={proc.returncode} stderr={proc.stderr[:300]}"
             except (subprocess.TimeoutExpired, json.JSONDecodeError) as e:
                 out, last_err = {}, f"{type(e).__name__}: {e}"
-            latency = time.time() - t0
+            latency = time.monotonic() - t0
             if out and not out.get("is_error") and out.get("subtype") == "success":
                 u = out.get("usage", {})
                 resp = LLMResponse(
@@ -88,10 +101,25 @@ class ClaudeCLIClient:
                     "input_tokens", "output_tokens", "cost_usd", "latency_s")} | {"attempts": attempt + 1})
                 return resp
             if out:
-                last_err = f"is_error={out.get('is_error')} status={out.get('api_error_status')} " \
-                           f"result={str(out.get('result'))[:200]}"
-            elif not last_err:
-                last_err = f"exit={proc.returncode} stderr={proc.stderr[:300]}"
-            # exponential backoff with jitter (rate limits / overload)
-            time.sleep(min(120, (2 ** attempt) * 5) + random.random() * 3)
+                status = out.get("api_error_status")
+                result = str(out.get("result"))[:200]
+                last_err = f"is_error={out.get('is_error')} status={status} result={result}"
+                retryable = status in RETRYABLE_HTTP or (status not in FATAL_HTTP and not _looks_fatal(result))
+            if not retryable:
+                raise LLMError(f"claude CLI failed (not retried): {last_err}")
+            if attempt == self.max_retries:
+                break
+            wait = backoff(attempt, rng=random.random)
+            if deadline is not None and wait >= deadline.remaining():
+                raise DeadlineExceeded(f"claude CLI: no time left to retry after {attempt + 1} attempts: {last_err}")
+            _sleep(wait)
         raise LLMError(f"claude CLI failed after {self.max_retries + 1} attempts: {last_err}")
+
+
+def _looks_fatal(result: str) -> bool:
+    r = result.lower()
+    return any(w in r for w in ("authenticate", "auth login", "invalid api key", "permission", "not found"))
+
+
+def _sleep(seconds: float) -> None:  # module level so tests can replace it
+    time.sleep(seconds)

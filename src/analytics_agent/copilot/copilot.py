@@ -7,6 +7,7 @@ cache hits. Anything that fails it is discarded, never "patched".
 
 from __future__ import annotations
 
+import inspect
 import json
 import os
 import re
@@ -26,6 +27,7 @@ from analytics_agent.copilot.llm import make_llm, v2_key
 from analytics_agent.copilot.retrieve import Retrieval, Retriever
 from analytics_agent.copilot.settings import ROOT, WINDOW_START
 from analytics_agent.copilot.sqlguard import check_sql
+from analytics_agent.llm.deadline import Deadline
 from analytics_agent.semantic.compiler import SemanticError, compile_query, load_layer
 from analytics_agent.tracing import Trace
 
@@ -200,8 +202,13 @@ def build_deployment(*, lag_s: float = 0.0, recheck: bool = True, rerank: bool =
 
 class Copilot:
     def __init__(self, dep: Deployment, llm=None, mode: str = "full", use_cache: bool = True, k: int = 6,
-                 delivery_check: bool = True, trace_path: Path | None = TRACE_PATH, purge_llm_on_delete: bool = False):
+                 delivery_check: bool = True, trace_path: Path | None = TRACE_PATH, purge_llm_on_delete: bool = False,
+                 deadline_s: float = 90.0, deadline_clock=time.monotonic):
         self.dep = dep
+        # one budget per question: every model call and retry fits inside it, and a question that runs past it
+        # returns an error instead of a late answer (the Slack user has already been told it is working)
+        self.deadline_s, self.deadline_clock = deadline_s, deadline_clock
+
         self.llm = llm or make_llm("haiku")
         self.mode = mode  # full | docs_only | sql_only
         self.layer = load_layer(LAYER_PATH)
@@ -244,9 +251,15 @@ class Copilot:
                     p.unlink()
 
     def _llm(self, trace: Trace, step: str, system: str, prompt: str):
+        d: Deadline = trace.deadline  # type: ignore[attr-defined]
+        d.check(step)
+        params = inspect.signature(self.llm.complete).parameters  # older clients take no deadline
+        takes = "deadline" in params or any(x.kind is inspect.Parameter.VAR_KEYWORD for x in params.values())
+        kw = {"deadline": d} if takes else {}
         with trace.span(step) as s:
-            r = self.llm.complete(system, prompt, tag=f"copilot:{step}")
+            r = self.llm.complete(system, prompt, tag=f"copilot:{step}", **kw)
             s.attrs["llm"] = {k: v for k, v in r.to_dict().items() if k != "text"}  # usage only, no text
+        d.check(f"using the {step} output")
         return r
 
     def resolve_conflicts(self, question: str, metrics: list[str]) -> tuple[list[str], str | None]:
@@ -276,6 +289,7 @@ class Copilot:
         the error type, so failures are visible in the same place as answers."""
         t0 = time.perf_counter()
         trace = Trace(question)
+        trace.deadline = Deadline(self.deadline_s, clock=self.deadline_clock)  # type: ignore[attr-defined]
         try:
             return self._ask(trace, t0, user_id, question, slack_user)
         except Exception as e:  # noqa: BLE001 - contained here on purpose; the caller always gets a reply

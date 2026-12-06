@@ -16,7 +16,7 @@ class MockLLM:
         self._responder = responder
         self.calls: list[tuple[str, str, int]] = []
 
-    def complete(self, system: str, prompt: str, *, sample: int = 0, tag: str = "") -> LLMResponse:
+    def complete(self, system: str, prompt: str, *, sample: int = 0, tag: str = "", deadline=None) -> LLMResponse:
         self.calls.append((system, prompt, sample))
         text = self._responder(system, prompt, sample) if callable(self._responder) else self._responder
         return LLMResponse(text=text, model=self.model, input_tokens=len(prompt) // 4,
