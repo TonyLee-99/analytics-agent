@@ -2,8 +2,11 @@
 
 Identity
 - HTTP: the caller's email comes from `X-Forwarded-Email`, which only an SSO proxy may set. The proxy
-  also sends `X-Identity-Signature = HMAC-SHA256(AA_PROXY_SECRET, email)`; without a valid signature
-  the request is refused, so a client that reaches the app directly cannot claim an identity.
+  also sends `X-Identity-Timestamp` (unix seconds) and
+  `X-Identity-Signature = HMAC-SHA256(AA_PROXY_SECRET, "email|ts|METHOD|path|sha256(body)")`. Without a
+  valid signature the request is refused, so a client that reaches the app directly cannot claim an
+  identity; binding the method, path, body and time means a captured header cannot be reused for another
+  question, and the same signed request is accepted once within the allowed clock skew.
 - MCP: the server acts for exactly one identity fixed at start-up (`AA_MCP_USER_EMAIL`), mapped through
   the directory like everyone else; tools never take an identity argument.
 """
@@ -14,6 +17,7 @@ import hashlib
 import hmac
 import os
 import threading
+import time
 from typing import Any
 
 from analytics_agent.copilot.identity import IdentityError, resolve_email
@@ -39,17 +43,42 @@ def set_copilot(cp) -> None:  # tests inject a small deployment
     _copilot = cp
 
 
-def sign(email: str, secret: str | None = None) -> str:
+MAX_SKEW_S = 300
+_seen: dict[str, float] = {}  # signature -> timestamp, for replay refusal inside the skew window
+_seen_lock = threading.Lock()
+
+
+def _canonical(email: str, ts: str, method: str, path: str, body: bytes) -> bytes:
+    return "|".join([email.strip().lower(), ts, method.upper(), path, hashlib.sha256(body).hexdigest()]).encode()
+
+
+def sign(email: str, ts: str, method: str, path: str, body: bytes, secret: str | None = None) -> str:
     key = (secret or os.environ.get("AA_PROXY_SECRET", "")).encode()
-    return hmac.new(key, email.strip().lower().encode(), hashlib.sha256).hexdigest()
+    return hmac.new(key, _canonical(email, ts, method, path, body), hashlib.sha256).hexdigest()
 
 
-def verify_proxy_identity(email: str | None, signature: str | None) -> str:
+def verify_proxy_identity(email: str | None, ts: str | None, signature: str | None, *, method: str, path: str,
+                          body: bytes, now: float | None = None) -> str:
     secret = os.environ.get("AA_PROXY_SECRET", "")
     if not secret:
         raise IdentityError("proxy secret not configured; refusing header identity")
-    if not email or not signature or not hmac.compare_digest(sign(email, secret), signature):
-        raise IdentityError("missing or invalid identity signature")
+    if not email or not ts or not signature:
+        raise IdentityError("missing identity headers")
+    try:
+        t = int(ts)
+    except ValueError as e:
+        raise IdentityError("bad identity timestamp") from e
+    now = time.time() if now is None else now
+    if abs(now - t) > MAX_SKEW_S:
+        raise IdentityError("identity timestamp outside the allowed skew")
+    if not hmac.compare_digest(sign(email, ts, method, path, body, secret), signature):
+        raise IdentityError("invalid identity signature")
+    with _seen_lock:
+        for k in [k for k, v in _seen.items() if abs(now - v) > MAX_SKEW_S]:
+            del _seen[k]
+        if signature in _seen:
+            raise IdentityError("identity signature already used")
+        _seen[signature] = t
     return email
 
 

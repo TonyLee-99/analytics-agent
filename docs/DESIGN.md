@@ -183,7 +183,7 @@ A design review raised 17 points. Accepted:
    denies access immediately (recheck) and purges index, embedding cache, answer cache and the LLM
    responses that depended on the doc; committed eval caches only ever contain public-source text.
 9. **Identity per adapter.** Slack identity = (team id, user id) -> verified email; the API trusts the
-   identity header only with the proxy's HMAC; MCP identity is fixed by server config.
+   identity header only with the proxy's HMAC over email, time, method, path and body (5-minute skew, one use); MCP identity is fixed by server config.
 10. **Reject, don't strip.** An answer with any citation outside the allowed context is regenerated
     once and otherwise replaced by a refusal; document answers need at least one valid citation.
 11. **Postgres guard** is a v2 module: fully qualified relation allowlist and a function allowlist,

@@ -12,7 +12,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from fastapi import FastAPI, Header, HTTPException
+from fastapi import FastAPI, Header, HTTPException, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
@@ -54,14 +55,16 @@ class CopilotRequest(BaseModel):
 
 
 @app.post("/v2/ask")
-def ask_v2(req: CopilotRequest, x_forwarded_email: str | None = Header(default=None),
-           x_identity_signature: str | None = Header(default=None)) -> dict:
+async def ask_v2(req: CopilotRequest, request: Request, x_forwarded_email: str | None = Header(default=None),
+                 x_identity_timestamp: str | None = Header(default=None),
+                 x_identity_signature: str | None = Header(default=None)) -> dict:
     from analytics_agent.copilot import serving as v2
     from analytics_agent.copilot.identity import IdentityError
 
     try:
-        email = v2.verify_proxy_identity(x_forwarded_email, x_identity_signature)
-        return v2.ask_as_email(email, req.question)
+        email = v2.verify_proxy_identity(x_forwarded_email, x_identity_timestamp, x_identity_signature,
+                                         method=request.method, path=request.url.path, body=await request.body())
+        return await run_in_threadpool(v2.ask_as_email, email, req.question)
     except IdentityError as e:
         raise HTTPException(403, f"identity not accepted: {e}") from e
 

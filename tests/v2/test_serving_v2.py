@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import time
 
 import pytest
 from fastapi.testclient import TestClient
@@ -21,26 +22,46 @@ def client(tmp_path, monkeypatch):
     v2.set_copilot(None)
 
 
+def signed(email, question, ts=None, path="/v2/ask", sign_body=None):
+    body = json.dumps({"question": question}).encode()
+    ts = str(int(time.time()) if ts is None else ts)
+    sig = v2.sign(email, ts, "POST", path, body if sign_body is None else sign_body, "s3cret")
+    return body, {"X-Forwarded-Email": email, "X-Identity-Timestamp": ts, "X-Identity-Signature": sig,
+                  "content-type": "application/json"}
+
+
 def test_signed_identity_answers(client):
-    e = "maria.chen@cityops.example"
-    r = client.post("/v2/ask", json={"question": "how are potholes fixed?"},
-                    headers={"X-Forwarded-Email": e, "X-Identity-Signature": v2.sign(e, "s3cret")})
+    body, h = signed("maria.chen@cityops.example", "how are potholes fixed?")
+    r = client.post("/v2/ask", content=body, headers=h)
     assert r.status_code == 200 and r.json()["user_id"] == "maria" and r.json()["citations"]
 
 
 @pytest.mark.parametrize("headers", [
     {}, {"X-Forwarded-Email": "maria.chen@cityops.example"},
-    {"X-Forwarded-Email": "maria.chen@cityops.example", "X-Identity-Signature": "forged"},
+    {"X-Forwarded-Email": "maria.chen@cityops.example", "X-Identity-Timestamp": "1", "X-Identity-Signature": "forged"},
 ])
 def test_unsigned_or_forged_identity_refused(client, headers):
     assert client.post("/v2/ask", json={"question": "how are potholes fixed?"}, headers=headers).status_code == 403
 
 
 def test_signed_but_unmappable_identity_refused(client):
-    e = "pat.lee@cityops.example"  # ambiguous in the directory
-    r = client.post("/v2/ask", json={"question": "potholes?"},
-                    headers={"X-Forwarded-Email": e, "X-Identity-Signature": v2.sign(e, "s3cret")})
-    assert r.status_code == 403
+    body, h = signed("pat.lee@cityops.example", "potholes?")  # ambiguous in the directory
+    assert client.post("/v2/ask", content=body, headers=h).status_code == 403
+
+
+def test_signature_cannot_be_reused(client):
+    """Reviewed bug: the signature covered only the email, so one captured header worked forever, for any
+    question, on any endpoint."""
+    body, h = signed("maria.chen@cityops.example", "how are potholes fixed?")
+    assert client.post("/v2/ask", content=body, headers=h).status_code == 200
+    assert client.post("/v2/ask", content=body, headers=h).status_code == 403  # replay
+    other = json.dumps({"question": "how many rodent complaints?"}).encode()
+    _, h2 = signed("maria.chen@cityops.example", "how are potholes fixed?")
+    assert client.post("/v2/ask", content=other, headers=h2).status_code == 403  # body swapped
+    _, h3 = signed("maria.chen@cityops.example", "how are potholes fixed?", path="/v2/other")
+    assert client.post("/v2/ask", content=body, headers=h3).status_code == 403  # signed for another path
+    body4, h4 = signed("maria.chen@cityops.example", "how are potholes fixed?", ts=int(time.time()) - 301)
+    assert client.post("/v2/ask", content=body4, headers=h4).status_code == 403  # stale
 
 
 def test_metrics_catalog(client):
