@@ -1,0 +1,34 @@
+# Builds the v2 serving image and smoke-tests it from outside: readiness, one signed recorded question
+# answered with a citation, unsigned and unknown callers refused. Replay backend: no model calls.
+name: container
+on:
+  push:
+  pull_request:
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12.15"
+      - run: uv sync --locked
+      - name: Load the fixture warehouse (4,200 rows) with roles and RLS
+        run: uv run python scripts/v2/pg_load.py --fixture --db copilot --admin "host=localhost port=5432 user=postgres"
+      - run: docker build -t analytics-agent .
+      - name: Run the image (AA_ENV=dev: the CI database has no TLS or password)
+        run: |
+          docker run -d --name aa --network host -e AA_ENV=dev -e AA_PROXY_SECRET=smoke-secret \
+            -e AA_PG_DSN="host=localhost port=5432 user=copilot_gateway dbname=copilot" analytics-agent
+      - name: Smoke test
+        run: AA_PROXY_SECRET=smoke-secret uv run python scripts/v2/container_smoke.py http://localhost:8000
+      - if: failure()
+        run: docker logs aa

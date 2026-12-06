@@ -43,6 +43,10 @@ def get_copilot():
         return _copilot
 
 
+def is_built() -> bool:
+    return _copilot is not None
+
+
 def set_copilot(cp) -> None:  # tests inject a small deployment
     global _copilot
     _copilot = cp

@@ -13,6 +13,13 @@
    every directory change (until it runs, the live recheck narrows access; a new user gets no rows).
 4. Smoke: `make check`, then one DM to the bot.
 
+## Container
+`docker build -t analytics-agent .` builds the v2 server with config, corpus, embeddings and replay caches,
+running as a non-root user with a HEALTHCHECK on `/readyz`. The image defaults to `AA_ENV=prod`, which refuses
+to start without a 32+ character `AA_PROXY_SECRET` and a TLS, password-protected `AA_PG_DSN`, and turns the v1
+endpoints off. The `container` CI workflow builds it and runs `scripts/v2/container_smoke.py` against a fixture
+Postgres; the same smoke script passes against a local uvicorn (`results/v2/smoke_local_uvicorn.txt`).
+
 ## Rollback
 Code: redeploy the previous tag. Metric definitions: revert `semantic/chicago311.yaml` (answers name
 the metric used, so affected answers are findable in traces). Permissions config: revert

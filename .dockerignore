@@ -1,0 +1,15 @@
+.git
+.venv
+data
+results
+traces
+cache/v2_llm
+cache/llm_cache.tar.gz
+cache/embed_raw
+.fastembed_cache
+.llm_sandbox
+site
+docs
+tests
+**/__pycache__
+**/*.duckdb

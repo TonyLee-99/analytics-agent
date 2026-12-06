@@ -10,16 +10,41 @@ GET  /v2/metrics governed 311 metric catalog
 
 from __future__ import annotations
 
+import os
+import threading
+from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, Header, HTTPException, Request
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
 
 from analytics_agent.serving import service
 
-app = FastAPI(title="analytics-agent", version="0.1.0")
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    """Build the copilot before serving (AA_EAGER_BUILD=1, set in the image): a broken permission config stops
+    start-up instead of failing the first request, and /readyz turns green only once the index is loaded."""
+    import os
+
+    if os.environ.get("AA_EAGER_BUILD") == "1":
+        from analytics_agent.copilot import serving as v2
+
+        await run_in_threadpool(v2.get_copilot)
+    yield
+
+
+app = FastAPI(title="analytics-agent", version="0.1.0", lifespan=lifespan)
+_V1_SLOTS = threading.BoundedSemaphore(int(os.environ.get("AA_V1_MAX_CONCURRENT", "2")))
+
+
+def v1_enabled() -> None:
+    """The v1 text-to-SQL endpoints have no identity and spend model calls: off in production
+    (AA_ENV=prod) or with AA_V1_API=0, and capped at AA_V1_MAX_CONCURRENT concurrent /ask calls."""
+    if os.environ.get("AA_ENV") == "prod" or os.environ.get("AA_V1_API") == "0":
+        raise HTTPException(404, "not found")
 STATIC = Path(__file__).parent / "static"
 
 
@@ -42,15 +67,21 @@ def healthz() -> dict:
 
 @app.get("/readyz")
 def readyz() -> JSONResponse:
-    """Readiness for /v2/ask: permission config valid, proxy secret set, warehouse reachable as the gateway."""
+    """Readiness for /v2/ask: permission config valid, proxy secret set, copilot built (index loaded at
+    start-up), warehouse reachable as the gateway. 503 with the failing checks otherwise, never 500."""
     import os
 
+    from analytics_agent.copilot import serving as v2
     from analytics_agent.copilot.config_check import problems
 
     checks: dict[str, str] = {}
-    bad = problems()
-    checks["config"] = "ok" if not bad else f"{len(bad)} problems"
+    try:
+        bad = problems()
+        checks["config"] = "ok" if not bad else f"{len(bad)} problems"
+    except Exception as e:  # noqa: BLE001 - e.g. config/ missing from the image: report it, do not 500
+        checks["config"] = type(e).__name__
     checks["proxy_secret"] = "ok" if os.environ.get("AA_PROXY_SECRET") else "missing"
+    checks["copilot"] = "ok" if v2.is_built() else "not built"
     try:
         import psycopg
 
@@ -65,15 +96,19 @@ def readyz() -> JSONResponse:
     return JSONResponse({"ok": ok, "checks": checks}, status_code=200 if ok else 503)
 
 
-@app.post("/ask")
+@app.post("/ask", dependencies=[Depends(v1_enabled)])
 def ask(req: AskRequest) -> dict:
+    if not _V1_SLOTS.acquire(blocking=False):
+        raise HTTPException(429, "too many concurrent requests")
     try:
         return service.ask(req.question, req.db_id, req.n_samples)
     except FileNotFoundError as e:
         raise HTTPException(404, f"database not available: {e}") from e
+    finally:
+        _V1_SLOTS.release()
 
 
-@app.get("/tables")
+@app.get("/tables", dependencies=[Depends(v1_enabled)])
 def tables(db_id: str = "olist") -> list[dict]:
     try:
         return service.list_tables(db_id)
@@ -107,6 +142,6 @@ def metrics_v2() -> list[dict]:
     return v2.list_metrics()
 
 
-@app.get("/")
+@app.get("/", dependencies=[Depends(v1_enabled)])
 def ui() -> FileResponse:
     return FileResponse(STATIC / "index.html")

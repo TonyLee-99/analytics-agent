@@ -1,0 +1,20 @@
+{
+ "results": {
+  "healthz": 200,
+  "readyz": 200,
+  "signed_ask": [
+   200,
+   "answered",
+   1
+  ],
+  "unsigned_ask": 403,
+  "unknown_user": 403
+ },
+ "readyz_checks": {
+  "config": "ok",
+  "proxy_secret": "ok",
+  "copilot": "ok",
+  "warehouse": "ok"
+ }
+}
+SMOKE PASS
