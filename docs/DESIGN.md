@@ -134,7 +134,7 @@ JSONL with OTel-shaped spans. A static viewer (no server) renders recorded trace
 `LLMClient` interface (v1): `claude-cli` (claude -p, subscription), `anthropic` (only if
 ANTHROPIC_API_KEY), `replay` (strict cache, zero calls, used by `make check` and CI). Every live call
 is cached by hash of model + system + prompt + version and logged to a ledger with list-price cost.
-Models: agent = Claude Haiku 5.5 (same as v1); LLM judge = Claude Haiku 5.5 (owner cost policy: subscription only, bulk passes on Haiku); second grader = ChatGPT via codex.
+Models: agent = Claude Haiku 5.5 (same as v1); LLM judge = Claude Haiku 5.5 (bulk passes on the cheapest model); second grader = a second model (GPT via the Codex CLI).
 The SQL cassette (role + live departments + SQL -> rows) recorded from the live Postgres runs lets
 the full pipeline replay in CI; RLS itself is tested in CI on a small committed sample of real rows
 against a Postgres service container.
@@ -156,8 +156,8 @@ against a Postgres service container.
 Terraform, Okta/SCIM, multiple connectors, an Onyx PR, real pilot users (the design's pilot is
 replaced by a Simulated org; real feedback would replace DISCOVERY notes later).
 
-## 6. Review changes (independent design review before coding)
-An independent review of this design raised 17 points. Accepted:
+## 6. Review changes (design review before coding)
+A design review raised 17 points. Accepted:
 1. **Audience, not just asker.** In a channel, an answer is posted publicly only if every member of the
    channel is entitled to every source and department it used; otherwise it is sent ephemerally to the
    asker. Threads and retries go through the same check.

@@ -12,8 +12,9 @@ City of Chicago data and documents.
 
 **What it does.** Answers in Slack (also HTTP and MCP) from documents and the warehouse, with citations
 (doc id + character span), governed metrics, and an explicit question back when a metric has two
-governed definitions. It never shows a document or a row the asker may not see, including right after
-a permission change, and does not post restricted answers to channel members who lack access.
+governed definitions. It is built so that it does not show a document or a row the asker may not see, including right after a
+permission change, and does not post restricted answers to channel members who lack access; docs/EVAL.md
+says how far the tests here support that (red team, lag window) and where they stop.
 
 **Success metrics (pre-registered in docs/ACCEPTANCE.md).**
 - 0 permission leaks after fixes on the red team (half written blind by another model); first-round

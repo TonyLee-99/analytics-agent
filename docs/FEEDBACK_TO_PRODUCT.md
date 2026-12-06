@@ -14,7 +14,7 @@
 5. **Data-portal metadata is uneven.** Many performance-metric datasets were last updated 2012–2016 and
    still state targets; answers should surface the "rows last updated" date with any target they quote.
 
-## From the first real user (2026-11-11, the owner, live Slack)
+## From the first live session (2026-11-11, the author, live Slack)
 6. **DMs are not channels.** Threading every reply is right in a busy channel and wrong in a DM, where a
    threaded reply looks like no reply. Delivery rules differ per surface and need their own tests.
 7. **Model Markdown is not Slack mrkdwn.** Every chat surface needs a formatting adapter at the delivery layer;

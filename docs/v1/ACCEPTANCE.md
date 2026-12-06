@@ -82,7 +82,7 @@ column is filled in at the end (see "Results").
 
 ## Results
 
-First filled in on 2026-10-29 (v1). Revised the same day after three independent reviews (R1); the
+First filled in on 2026-10-29 (v1). Revised the same day after a first review round (R1); the
 "v1" column records what changed and why. Revision R1 made 0 new model calls.
 
 **35 criteria now: 28 PASS, 2 FAIL (D4, F2), 4 INCONCLUSIVE (C1, C3, D1, D2), 1 corrected (I2).**

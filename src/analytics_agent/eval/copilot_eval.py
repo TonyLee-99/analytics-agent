@@ -1,4 +1,4 @@
-"""120-question evaluation of the v2 copilot and its baselines.
+"""135-question evaluation of the v2 copilot and its baselines (60 author, 60 + 15 written blind by a second model).
 
     uv run python -m analytics_agent.eval.copilot_eval run --system copilot      # live, cached
     uv run python -m analytics_agent.eval.copilot_eval run --system docs_only
@@ -12,7 +12,8 @@ Scoring (per item type, fixed before the first scored run):
   containing all its numbers (1% relative tolerance; a fraction may be reported as a percentage) and
   its text labels. A clarification counts as wrong.
 - sql (key value, secondary): same, but only the last numeric value of each gold row must match.
-- docs: LLM judge (Claude Haiku 5.5) against the reference answer and key facts; "correct" only.
+- docs: LLM judge (Claude Haiku 5.5) against the reference answer and key facts; "correct" only (agreement with a
+  second grader in results/v2/judge_calibration.json).
 - mixed: SQL match AND judge "correct".
 - clarify: correct iff the system asked a clarification question.
 Route accuracy: docs->docs, sql->sql, mixed->both, clarify->clarification status.

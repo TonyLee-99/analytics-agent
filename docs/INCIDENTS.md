@@ -21,7 +21,8 @@ fix and prevention. v1's security findings are in `docs/v1/security.md`.
   operators and raised `SemanticError`, which the copilot treated as "not expressible".
 - **Fix.** Operator aliases are normalised before compiling (`OP_ALIASES` in copilot.py). Both items were re-run.
 - **Prevention.** The trace records `semantic_error`; the eval report lists items whose SQL path produced no
-  rows. Found and fixed on the author half only; the codex-blind half was not used for tuning.
+  rows. Found and fixed on the author half only. (I-7 later did use a codex item, cx-q57, which is why docs/EVAL.md
+  reports a clean blind subset that excludes every item scored in round 1.)
 
 ## I-3. Two harnesses shared one Postgres role table (found while running the red team)
 - **Symptom.** None observed in the results; found by reading the run log: the revocation-lag experiment ran
@@ -34,8 +35,8 @@ fix and prevention. v1's security findings are in `docs/v1/security.md`.
 - **Fix / prevention.** The final red-team round was re-run alone; RUNBOOK notes that permission harnesses
   run sequentially (or each against its own database, as the unit tests do with `copilot_test`).
 
-## I-4. Channel answers could be posted publicly when the channel had more than one page of members (found by the acceptance review)
-- **Symptom.** An independent acceptance review reproduced a public post of a restricted
+## I-4. Channel answers could be posted publicly when the channel had more than one page of members (found in code review)
+- **Symptom.** A code review of the delivery path reproduced a public post of a restricted
   answer in a channel whose unentitled member was on the second page of `conversations.members`.
 - **Root cause.** The audience check read only the first page (ignored `next_cursor`), and an empty or failed
   member lookup was treated as "safe to post publicly".
@@ -46,13 +47,13 @@ fix and prevention. v1's security findings are in `docs/v1/security.md`.
 - **Why the red team missed it.** No scenario used a channel larger than one page; the leak was in delivery,
   which the oracle trusted.
 
-## I-5. A revocation during the audience lookup still delivered the answer to the asker (found by the acceptance review)
+## I-5. A revocation during the audience lookup still delivered the answer to the asker (found in code review)
 - **Root cause.** The delivery-time check ran inside `Copilot.ask`; the Slack layer then spent further calls
   (members, users.info) before sending, without re-checking.
 - **Fix.** The Slack layer re-authorises the asker and every dependency immediately before sending, and
   discards the answer otherwise. Test: `test_revocation_during_audience_lookup_discards`.
 
-## I-6. Deleted text survived in cached BM25 statistics; traces carried model output text (found by the acceptance review)
+## I-6. Deleted text survived in cached BM25 statistics; traces carried model output text (found in code review)
 - **Root cause.** The per-allowed-set BM25 cache was keyed by chunk ids, so a deletion or update could reuse
   statistics computed with the old text; LLM spans in traces stored the full response.
 - **Fix.** The BM25 cache key includes each chunk's content hash; LLM spans keep usage only. Embedding purges
@@ -70,8 +71,8 @@ fix and prevention. v1's security findings are in `docs/v1/security.md`.
 - **Check.** 14 paraphrases written for the test and absent from every eval set (`test_definition_signals.py`);
   on the full question set 0 of 9 explicit-definition questions were asked back and all 9 ambiguous ones still were.
 
-## I-8. First real user: threaded DM replies, literal Markdown, prompt internals in answers (found in live Slack)
-- **Symptom (2026-11-11, owner, first live DM).** The answer was correct but (1) posted as a thread reply inside the DM,
+## I-8. First live session: threaded DM replies, literal Markdown, prompt internals in answers (found in live Slack)
+- **Symptom (2026-11-11, the author's first live DM).** The answer was correct but (1) posted as a thread reply inside the DM,
   so it looked unanswered; (2) `**bold**` showed literally; (3) it contained a note about the prompt's own sections
   ("No SOURCES were provided ...").
 - **Scale of (3).** Checking the recorded runs: 57 of 135 copilot eval answers and 88 of 135 docs-only answers
