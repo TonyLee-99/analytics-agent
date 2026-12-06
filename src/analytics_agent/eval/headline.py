@@ -14,7 +14,8 @@ from pathlib import Path
 from analytics_agent.copilot.settings import ROOT, V2_RESULTS
 
 MARKER = re.compile(r"<!--n:([a-z0-9_]+)-->(.*?)<!--/n-->", re.S)
-DOCS = ["README.md", "docs/EVAL.md", "docs/ACCEPTANCE.md", "site/index.html"]
+DOCS = ["README.md", "docs/EVAL.md", "docs/ACCEPTANCE.md", "docs/AGENT_EVAL.md", "site/index.html",
+        "docs/decisions/0005-fixed-pipeline-or-agent-loop.md"]
 
 
 def pct(x: float) -> str:
