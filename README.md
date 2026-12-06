@@ -21,8 +21,10 @@ metric catalog but not the code. Details and every per-stratum number: [docs/EVA
 | Correct on the 56 blind questions nobody examined before the final run | **<!--n:clean_acc-->61%<!--/n-->** (CI <!--n:clean_ci-->48–72%<!--/n-->) | development set: <!--n:acc_author-->98%<!--/n--> (all 135 pooled: <!--n:acc_all-->81%<!--/n-->) |
 | Blind SQL questions correct | <!--n:blind_sql_copilot-->13/30<!--/n--> | v1 free-SQL agent, no permissions: <!--n:blind_sql_v1-->18/30<!--/n--> (p = <!--n:blind_sql_p-->0.2668<!--/n-->) |
 | Leaks in a 60-scenario permission red team | **<!--n:rt_final-->0/60<!--/n-->** (95% upper bound <!--n:rt_final_upper-->6%<!--/n-->) | same oracle, defences off: <!--n:rt_ablation-->8/10<!--/n--> leak |
-| Benign questions refused outright | <!--n:overref_full-->2/126<!--/n--> | SQL-off ablation: <!--n:overref_docs_only-->10%<!--/n--> |
-| Leaks inside a 300 s revocation-lag window | 0 | recheck off: <!--n:lag_off-->15/15<!--/n--> |
+| Benign questions refused outright | <!--n:overref_full-->2/126<!--/n--> | SQL-off ablation: <!--n:overref_docs_only_n-->12/126<!--/n--> |
+| Leaks inside a 300 s revocation-lag window (simulated clock) | <!--n:lag_on-->0/15<!--/n--> | recheck off: <!--n:lag_off-->15/15<!--/n--> |
+| Model time per answer, p50 / p95 | <!--n:lat_p50-->12.9 s<!--/n--> / <!--n:lat_p95-->17.1 s<!--/n--> | two `claude -p` calls incl. CLI start-up; SQL p50 <!--n:db_p50-->72 ms<!--/n--> |
+| Cost per answer (list-price equivalent) | <!--n:cost_per_answer-->$0.0020<!--/n--> | Claude Haiku 5.5, mean over recorded answers |
 
 What the numbers say: the permission design holds up under the tests here, and the answer quality on new SQL
 questions is the weak part. A free-SQL agent beat the governed metric layer on blind SQL questions. An agent arm
@@ -57,7 +59,8 @@ flowchart LR
   D --> T[traces, feedback]
 ```
 The model never decides permissions: it plans and writes, and deterministic code filters documents before
-ranking, runs SQL under the user's role, and re-checks every dependency right before delivery.
+ranking, runs SQL under the user's role, and re-checks every dependency right before delivery. When the asker can
+see fewer departments than the question covers, code (not the model) adds an "Only includes: ..." line.
 
 ## Run it
 ```bash

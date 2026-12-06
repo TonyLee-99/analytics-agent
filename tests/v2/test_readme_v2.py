@@ -6,7 +6,8 @@ import re
 from analytics_agent.copilot.settings import ROOT, V2_RESULTS
 from analytics_agent.eval.headline import MARKER, build, check_docs
 
-README_REQUIRED = {"blind_acc", "blind_ci", "clean_acc", "rt_final", "rt_final_upper", "overref_full", "lag_off",
+README_REQUIRED = {"blind_acc", "blind_ci", "clean_acc", "rt_final", "rt_final_upper", "overref_full",
+                   "overref_docs_only_n", "lag_off", "lag_on", "lat_p50", "lat_p95", "cost_per_answer",
                    "acc_all", "acc_author", "rows"}
 
 
@@ -31,7 +32,7 @@ def _unmarked_numbers(text: str) -> list[str]:
     text = re.sub(r"\(?https?://\S+", "", text)
     text = re.sub(r"!\[[^\]]*\]\([^)]*\)", "", text)
     text = re.sub(r"\b95% (?=upper|lower|interval|confidence|CI)", "", text)  # a confidence level, not a result
-    return re.findall(r"\b\d+(?:\.\d+)?%|\b\d+/\d+\b|\b\d{1,3}(?:,\d{3})+\b", text)
+    return re.findall(r"\b\d+(?:\.\d+)?%|\b\d+/\d+\b|\b\d{1,3}(?:,\d{3})+\b|\$\d+(?:\.\d+)?", text)
 
 
 def test_readme_has_no_unmarked_result_numbers():
@@ -43,6 +44,7 @@ def test_unmarked_number_ruler():
     assert _unmarked_numbers("we got 67% and 0/60") == ["67%", "0/60"]
     assert _unmarked_numbers("we got <!--n:x-->67%<!--/n--> and `0/60`") == []
     assert _unmarked_numbers("a 95% upper bound of 6%") == ["6%"]
+    assert _unmarked_numbers("costs $0.0020 per answer") == ["$0.0020"]
 
 
 def _tracked_docs():

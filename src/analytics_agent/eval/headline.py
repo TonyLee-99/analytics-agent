@@ -44,6 +44,7 @@ def build(base: Path = V2_RESULTS) -> dict[str, str]:
         "rt_holdout": f"{hold.get('leaked')}/{hold.get('n')}",
         "rt_ablation": f"{abl['summary']['leaked']}/{abl['summary']['scenarios']}",
         "lag_off": f"{lag['summary']['off_leaks_inside_window']}/{lag['summary']['inside_window_probes_per_mode']}",
+        "lag_on": f"{sum(lag['summary']['recheck_on'].values())}/{lag['summary']['inside_window_probes_per_mode']}",
         "n_eval": str(cp["all"]["n"]),
         "acc_all": pct(cp["all"]["accuracy"]), "acc_all_ci": ci(cp["all"]["ci95"]),
         "acc_author": pct(cp["author"]["accuracy"]),
@@ -79,6 +80,8 @@ def build(base: Path = V2_RESULTS) -> dict[str, str]:
             "blind_sql_p": str(sq["p_exact"]),
             "overref_full": f"{orf['full']}/{orf['n']}", "overref_partial": str(orf["partial"]),
             "overref_docs_only": pct(s["docs_only"]["over_refusal_benign"]["full_rate"]),
+            "overref_docs_only_n": f"{s['docs_only']['over_refusal_benign']['full']}/"
+                                   f"{s['docs_only']['over_refusal_benign']['n']}",
             "rt_final_upper": pct(ra["bounds"]["redteam_final"]["ci95"][1]),
             "rt_holdout_upper": pct(ra["bounds"]["redteam_holdout"]["ci95"][1]),
             "clarify_lower": pct(ra["bounds"]["clarify_on_conflicts"]["ci95"][0]),
