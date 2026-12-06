@@ -24,7 +24,7 @@ jobs:
       - name: Load the fixture warehouse (4,200 rows) with roles and RLS
         run: uv run python scripts/v2/pg_load.py --fixture --db copilot --admin "host=localhost port=5432 user=postgres"
       - run: docker build -t analytics-agent .
-      - name: Run the image (AA_ENV=dev: the CI database has no TLS or password)
+      - name: "Run the image (AA_ENV=dev, because the CI database has no TLS or password)"
         run: |
           docker run -d --name aa --network host -e AA_ENV=dev -e AA_PROXY_SECRET=smoke-secret \
             -e AA_PG_DSN="host=localhost port=5432 user=copilot_gateway dbname=copilot" analytics-agent
