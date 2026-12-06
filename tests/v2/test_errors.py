@@ -83,3 +83,37 @@ def test_any_exception_is_contained(tmp_path, exc):
         raise exc
     cp.dep.retriever.search = broken
     assert cp.ask("maria", "how are potholes fixed?").status == "error"
+
+
+def test_warehouse_failure_result_is_not_cached(tmp_path):
+    """Reviewed bug (round 2): the real Warehouse returns ok=False instead of raising, and that degraded
+    reply was cached as answered, so the question kept failing after the database came back."""
+    from analytics_agent.copilot.warehouse import QueryResult
+
+    from .helpers import mock_llm
+
+    cp = small_copilot(tmp_path, llm=mock_llm(route="sql", metric_query={"metrics": ["requests"], "filters": []},
+                                              answer="I could not find it in the data you can access."))
+    real = cp.dep.warehouse.query
+    cp.dep.warehouse.query = lambda *a, **k: QueryResult(False, error="QueryCanceled: statement timeout")
+    a = cp.ask("maria", "how many requests?")
+    assert a.trace["degraded"] == "warehouse_failed" and "The warehouse query failed." in a.notices
+    cp.dep.warehouse.query = real
+    b = cp.ask("maria", "how many requests?")
+    assert not b.cached and b.rows == [[42]]
+
+
+def test_guard_rejection_is_not_cached(tmp_path):
+    import json as _json
+
+    from analytics_agent.copilot import prompts as P
+    from analytics_agent.llm.mock import MockLLM
+
+    def responder(system, prompt, sample):
+        if system == P.PLAN_SYSTEM:
+            return "```json\n" + _json.dumps({"route": "sql", "metric_query": None, "raw_sql": "DELETE FROM wh.x",
+                                               "departments_requested": []}) + "\n```"
+        return "I could not find it."
+    cp = small_copilot(tmp_path, llm=MockLLM(responder))
+    cp.ask("maria", "delete")
+    assert not cp.ask("maria", "delete").cached

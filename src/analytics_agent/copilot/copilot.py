@@ -557,12 +557,14 @@ class Copilot:
             trace.attrs["raw_sql"] = True
         if not sql_text:
             notices.append("The question could not be expressed with the governed metrics.")
+            trace.attrs["degraded"] = "not_expressible"  # never cached: a retry may succeed
             return None
         g = check_sql(sql_text)
         with trace.span("sql") as s:
             s.attrs.update({"sql": g.sql, "guard_ok": g.ok, "guard_errors": g.errors})
             if not g.ok:
                 notices.append("The generated query was rejected by the SQL guard.")
+                trace.attrs["degraded"] = "guard_rejected"  # never cached: a retry may succeed
                 return None
             res = self.dep.warehouse.query(user_id, live_depts, g.sql)
             s.attrs.update({"role": res.role, "live_depts": list(res.live_depts), "ok": res.ok, "error": res.error,
@@ -572,6 +574,7 @@ class Copilot:
         ans.sql = g.sql
         if not res.ok:
             notices.append("The warehouse query failed.")
+            trace.attrs["degraded"] = "warehouse_failed"  # never cached: a retry may succeed
             return None
         ans.columns = res.columns
         ans.rows = [[_jsonable(v) for v in r] for r in res.rows]
@@ -652,7 +655,8 @@ class Copilot:
             export(ans.trace, Path(os.environ["AA_OTEL_JSONL"]))
         st = self.dep.directory.state
         user = trace.attrs.get("user")
-        if store and self.cache is not None and ans.status == "answered" and user in st.users:
+        if store and self.cache is not None and ans.status == "answered" and user in st.users \
+                and not trace.attrs.get("degraded"):
             self.cache.put(CacheEntry(user, trace.question, ans.to_dict(), st.fingerprint(user), dict(ans.doc_deps),
                                       frozenset(ans.dept_deps), self.cache.policy_version))
         return ans
