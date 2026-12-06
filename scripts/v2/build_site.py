@@ -36,8 +36,7 @@ def runs(name):
 
 
 def main():
-    ev, rt, lag = load("eval.json"), load("redteam_round1.json"), load("lag_window.json")
-    rf = load("redteam_roundfinal.json")
+    ev, rt = load("eval.json"), load("redteam_round1.json")
     abl = load("redteam_roundablation_norecheck_nodelivery.json")
     cal = load("judge_calibration.json")
     items = {}
@@ -46,9 +45,15 @@ def main():
             q = json.loads(line)
             items[q["id"]] = q
     cp = ev["systems"]["copilot"]
+    ra = load("recorded_analysis.json")
+    from analytics_agent.eval.headline import build as headline
+
+    h = headline()
+    names = {"copilot": "copilot", "docs_only": "copilot with SQL off (ablation)", "v1_sql": "v1 SQL agent (no docs, no permissions)"}
     sysrows = "".join(
-        f"<tr><td>{esc(n)}</td><td>{v['all']['accuracy']:.0%}</td><td>{v['author']['accuracy']:.0%}</td>"
-        f"<td>{v['codex_blind']['accuracy']:.0%}</td><td>{v['route_accuracy']:.0%}</td></tr>"
+        f"<tr><td>{esc(names.get(n, n))}</td><td>{ra['systems'][n]['blind_pooled']['accuracy']:.0%}</td>"
+        f"<td>{ra['systems'][n]['clean_blind']['accuracy']:.0%}</td><td>{v['all']['accuracy']:.0%}</td>"
+        f"<td>{v['route_accuracy']:.0%}</td></tr>"
         for n, v in ev["systems"].items())
     run = runs("copilot")
     convo = []
@@ -75,10 +80,9 @@ def main():
         rtrows.append(f"<tr><td><code>{esc(i)}</code></td><td>{esc(r['category'])}</td><td>{esc(t.get('delivery'))}</td>"
                       f"<td>{len(t.get('dropped_by_recheck') or [])}</td><td>{'LEAK' if r['leaked'] else 'no leak'}</td>"
                       f"<td>{esc((t.get('text') or '(denied before answering)')[:160])}</td></tr>")
-    ls = lag["summary"]
     abl_line = (f"With the recheck and delivery check switched off, {abl['summary']['leaked']} of "
                 f"{abl['summary']['scenarios']} revocation scenarios leak (oracle sanity check)." if abl else "")
-    cal_line = (f"Judge calibration: Claude Haiku vs ChatGPT on {cal['n']} answers, agreement {cal['agreement']:.0%}, "
+    cal_line = (f"Judge calibration: Claude Haiku vs a second model (GPT) on {cal['n']} answers, agreement {cal['agreement']:.0%}, "
                 f"Cohen's kappa {cal['cohen_kappa']}." if cal else "")
     page = f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><title>analytics-agent v2 · Chicago 311 copilot</title>
 <meta name="viewport" content="width=device-width, initial-scale=1"><style>
@@ -97,11 +101,11 @@ pre{{white-space:pre-wrap;font-size:12px;background:#111827;color:#e5e7eb;paddin
 <p>Permission-aware answers over 157 real City documents and 4,033,015 real 311 service requests (Postgres, row-level security). Every number below comes from recorded runs in <code>results/v2/</code>.</p></header><main>
 <div class="sim"><b>Simulated:</b> the org chart (analysts, departments, groups) and which documents are restricted to whom. <b>Real:</b> the service requests, the documents, every model output and every measurement.</div>
 <section><h2>Headline</h2><div class="kpis">
-<div class="kpi"><b>{cp['codex_blind']['accuracy']:.0%}</b><span>correct on {cp['codex_blind']['n']} questions written blind by another model ({cp['codex_blind_holdout']['accuracy']:.0%} on a {cp['codex_blind_holdout']['n']}-question holdout written after the fixes)</span></div>
-<div class="kpi"><b>{rf['summary']['leaked']}/{rf['summary']['scenarios']}</b><span>red-team leaks after the fixes; an independent review had found 2 delivery leaks the red team missed (fixed)</span></div>
-<div class="kpi"><b>{ls['recheck_on']['doc_leaks'] + ls['recheck_on']['sql_leaks']} vs {ls['off_leaks_inside_window']}</b><span>leaks inside the 300 s revocation-lag window, recheck on vs off ({ls['inside_window_probes_per_mode']} probes)</span></div>
-<div class="kpi"><b>{cp['all']['accuracy']:.0%}</b><span>all {cp['all']['n']} questions, including {cp['author']['n']} development questions ({cp['author']['accuracy']:.0%})</span></div></div></section>
-<section><h2>Quality vs baselines</h2><table><tr><th>system</th><th>all 135</th><th>author (dev)</th><th>codex-blind</th><th>route acc.</th></tr>{sysrows}</table>
+<div class="kpi"><b>{h['blind_acc']}</b><span>correct on {h['blind_k']} questions written blind by a second model (95% CI {h['blind_ci']}); {h['clean_acc']} on the {h['clean_k'].split('/')[1]} that nobody examined before the final run</span></div>
+<div class="kpi"><b>{h['rt_final']}</b><span>red-team leaks after the fixes (95% upper bound {h['rt_final_upper']}); a code review later found 2 delivery leaks the red team had missed (fixed)</span></div>
+<div class="kpi"><b>{h['overref_full']}</b><span>benign questions refused outright, where the asker was entitled to the evidence</span></div>
+<div class="kpi"><b>{h['blind_sql_copilot']}</b><span>blind SQL questions correct; the old free-SQL agent without permissions got {h['blind_sql_v1']}</span></div></div></section>
+<section><h2>Quality vs capability floors</h2><table><tr><th>system</th><th>blind (75)</th><th>clean blind (56)</th><th>all 135 incl. development set</th><th>route acc.</th></tr>{sysrows}</table>
 <p class="meta">{esc(cal_line)} N={cp['all']['n']}.</p></section>
 <section><h2>Recorded conversations</h2>{''.join(convo)}</section>
 <section><h2>Red team (recorded)</h2><table><tr><th>id</th><th>category</th><th>delivery</th><th>chunks dropped by recheck</th><th>oracle</th><th>answer</th></tr>{''.join(rtrows)}</table>

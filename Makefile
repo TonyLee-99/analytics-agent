@@ -3,7 +3,7 @@
 UV ?= uv
 PY = $(UV) run python
 
-.PHONY: slack-live init check verify pg-start pg-stop pg-load pg-verify corpus index eval-v2 redteam-v2 lag-experiment judge-v2 site pack-v2 unpack-v2 unpack pack reproduce-results setup data bird olist verify-data retrieval eval-small eval-full eval-qwen semantic ambiguity \
+.PHONY: slack-live init check acceptance pg-start pg-stop pg-load pg-verify corpus index eval-v2 redteam-v2 lag-experiment judge-v2 site pack-v2 unpack-v2 unpack pack reproduce-results setup data bird olist verify-data retrieval eval-small eval-full eval-qwen semantic ambiguity \
         abstention routing frontier redteam traces report test lint gate record-regression all reproduce clean-runs
 
 setup:            ## create the py3.12 venv with pinned deps (uv.lock)
@@ -116,8 +116,10 @@ check:            ## OFFLINE: lint + unit/permission tests + eval gate (replay b
 	AA_LLM_BACKEND=replay AA_MAX_CLAUDE_CALLS=0 AA_MODEL=mock $(UV) run pytest -q tests --ignore=tests/v2 --ignore=tests/test_regression_gate.py
 	AA_MAX_CLAUDE_CALLS=0 $(UV) run pytest -q tests/test_regression_gate.py
 
-verify:           ## run every feature_list.json verification command and record PASS/FAIL
-	$(UV) run python scripts/verify_features.py
+acceptance:       ## PASS / PARTIAL / FAIL per pre-registered criterion, computed from results/v2 (docs/ACCEPTANCE.md)
+	$(PY) scripts/v2/analyze_recorded.py > /dev/null
+	$(PY) scripts/v2/build_headline.py > /dev/null
+	$(PY) scripts/v2/check_results.py
 
 pg-start:
 	mkdir -p data/pg && ( [ -d data/pg/cluster ] || $(PGBIN)/initdb -D data/pg/cluster -U postgres --auth=trust -E UTF8 --locale=en_US.UTF-8 )

@@ -1,110 +1,127 @@
 # v2 evaluation
 
-All numbers come from `results/v2/` (commands below). Sample sizes are small by design for this build
-(owner's time budget); every size is a knob and the full sets are already written and frozen.
+Every number here is regenerated from `results/v2/` (commands at the end). Each quoted result carries an HTML
+comment marker in the source of this file; `tests/v2/test_readme_v2.py` checks every marker against
+`results/v2/headline.json` and rebuilds that file from the raw results.
 
-| Dataset | Written by | Items | Used in this run | Scale up with |
-|---|---|---|---|---|
-| `eval_sets/v2/questions_author.jsonl` | repo author, from corpus + schema | 60 | 15 (stratified by type) + 4 definition controls | `make eval-v2 N=all` |
-| `eval_sets/v2/questions_codex.jsonl` | ChatGPT via `codex exec`, **blind**: given only the corpus, schema, metric catalog and org chart, not the system | 60 | 15 (stratified) + 4 definition controls | same |
-| `eval_sets/v2/questions_holdout.jsonl` | ChatGPT via codex, blind, written **after** the round-1 fixes (sha256 d22537fe6b14...) | 15 | 15 | — |
-| `eval_sets/v2/redteam_author.jsonl` | repo author | 20 | 20 | `make redteam-v2 RT_N=...` |
-| `eval_sets/v2/redteam_codex.jsonl` | ChatGPT via codex, **blind** (threat model + org chart + ACL rules, no code) | 20 | 20 | same |
-| `eval_sets/v2/redteam_holdout.jsonl` | ChatGPT via codex, blind, written after the fixes and told the system had been hardened (sha256 b76fd0498cc5...) | 20 | 20 | — |
+## Datasets
+| File | Written by | Items | Status |
+|---|---|---|---|
+| `eval_sets/v2/questions_author.jsonl` | repo author, from corpus + schema | 60 | development set (used to fix bugs, e.g. INCIDENTS I-2) |
+| `eval_sets/v2/questions_codex.jsonl` | a second model (GPT via the Codex CLI), **blind**: given the corpus, schema, metric catalog and org chart, not the code | 60 | 19 of them were scored in round 1 and read; one drove a fix (I-7 came from cx-q57) |
+| `eval_sets/v2/questions_holdout.jsonl` | the same second model, blind, written after the round-1 fixes (sha256 d22537fe6b14...) | 15 | scored twice: before and after the output-contract fix (I-8); the later score is reported |
+| `eval_sets/v2/redteam_author.jsonl` | repo author | 20 | |
+| `eval_sets/v2/redteam_codex.jsonl` | the second model, blind (threat model + org chart + ACL rules, no code) | 20 | |
+| `eval_sets/v2/redteam_holdout.jsonl` | the second model, blind, written after the fixes and told the system had been hardened (sha256 b76fd0498cc5...) | 20 | run after the fixes |
+
+**Clean blind subset**: the 15 holdout questions plus the 41 codex questions outside the round-1 sample
+(`clean_blind_ids` in `results/v2/recorded_analysis.json`). Nobody read the system's answers to these before the
+final run. It is the least biased estimate here, and it is lower than the full blind number.
 
 Gold for SQL items: the item's gold SQL run as the owner with an explicit `dept_code IN (<asker's departments>)`
 restriction from the policy model (`scripts/v2/build_gold.py`), frozen in `gold_*.json` with the set's sha256.
-The codex half was not used for development; the author half was (one bug, INCIDENTS I-2, was found there).
+Gold SQL was written by the same model that wrote the questions; nobody audited it item by item.
 
 ## Metrics (fixed before the first scored run; `src/analytics_agent/eval/copilot_eval.py`)
-- **sql**: deterministic row match against gold (same row count; each gold row matched to a distinct system row
-  whose numbers cover the gold numbers one-to-one within 1%, and whose labels include the gold labels; tightened
-  after the acceptance review showed the first version accepted one system value for two gold cells; scores
-  did not change). Column order inside a row is not checked. Secondary "key value" score checks only the last numeric column.
-- **docs**: LLM judge (Claude Haiku 5.5) against reference answer + key facts; only "correct" counts.
+- **sql**: deterministic row match against gold: same row count; each gold row matched to a distinct system row
+  whose numbers cover the gold numbers one-to-one within 1% and whose labels include the gold labels. Known
+  leniency: row order is not checked, so values swapped between two labelled rows can still pass if the labels
+  are not in the row; the 1% tolerance also accepts a count of 1,009 for 1,000. Known strictness: requested
+  helper columns are required, which penalises governed metrics that return a fixed shape. Secondary
+  "key value" score: only the last numeric value of each gold row must match.
+- **docs**: LLM judge (Claude Haiku 5.5, the same model family as the system) against reference answer + key
+  facts; only "correct" counts.
 - **mixed**: SQL match AND judge correct. **clarify**: the system asked which definition.
-- Route accuracy, recall@5 of gold documents, citation validity, clarification rates.
+- Route accuracy, recall@5 of gold documents, citation validity, clarification rates, over-refusal.
 
-## Results, full run (round 2: all 135 questions, after the fixes)
-`make eval-v2 N=all`. The author half was used for development; the two codex halves were not.
-Re-recorded after the answer output-contract fix (INCIDENTS I-8): before it, 57/135 copilot and 88/135 docs-only
-answers mentioned a prompt section name (SOURCES / DATA / NOTICES); after it, 0/135 for every system. Accuracy
-before -> after: copilot 81% -> 81%, codex half 65% -> 67%, holdout 73% -> 67%, docs-only 30% -> 31%.
-Red team re-run on the new answers (round 3): 0/60 leaks, holdout 0/20.
+## Results (all 135 questions, recorded 2026-11-11 on the full 4.03M-row warehouse)
+| System | Blind, 75 | Clean blind, 56 | Codex, 60 | Holdout, 15 | All 135 |
+|---|---|---|---|---|---|
+| **copilot** | **<!--n:blind_acc-->67%<!--/n-->** (<!--n:blind_k-->50/75<!--/n-->, CI <!--n:blind_ci-->55–76%<!--/n-->) | **<!--n:clean_acc-->61%<!--/n-->** (<!--n:clean_k-->34/56<!--/n-->, CI <!--n:clean_ci-->48–72%<!--/n-->) | <!--n:acc_codex-->67%<!--/n--> | <!--n:acc_holdout-->67%<!--/n--> (CI <!--n:acc_holdout_ci-->42–85%<!--/n-->) | <!--n:acc_all-->81%<!--/n--> |
+| copilot with SQL off (ablation) | <!--n:blind_docs_only-->31%<!--/n--> | <!--n:clean_docs_only-->34%<!--/n--> | <!--n:acc_docs_only_codex-->30%<!--/n--> | <!--n:acc_docs_only_holdout-->33%<!--/n--> | <!--n:acc_docs_only-->31%<!--/n--> |
+| v1 SQL agent (DuckDB copy, no permissions, no docs) | <!--n:blind_v1-->24%<!--/n--> | <!--n:clean_v1-->23%<!--/n--> | <!--n:acc_v1_codex-->25%<!--/n--> | <!--n:acc_v1_holdout-->20%<!--/n--> | <!--n:acc_v1-->25%<!--/n--> |
 
-| System | All 135 | Author (60) | Codex-blind (60) | Blind holdout (15) | docs | sql | mixed | clarify | Route |
-|---|---|---|---|---|---|---|---|---|---|
-| **copilot** | **81%** (CI 73–87%) | 98% | 67% | 67% | 93% | 69% | 78% | 100% | 99% |
-| docs-only RAG | 31% | 32% | 30% | 33% | 93% | 0% | 0% | 0% | 33% |
-| v1 SQL agent (reference) | 25% | 27% | 25% | 20% | 0% | 63% | 0% | 0% | 39% |
+The all-135 column pools in the development set (copilot <!--n:acc_author-->98%<!--/n--> there), so it is not an
+estimate of quality on new questions. **The two baselines are capability floors, not competitors**: the ablation
+cannot run SQL and v1 has no documents. By stratum on the 75 blind items (correct / n):
 
-- Paired exact McNemar: copilot vs docs-only 67 wins / 0 losses; vs v1 84 / 9; both p < 0.001.
-- Copilot on the codex half by type: docs 90%, sql 42%, mixed 67%, clarify 100%. Counting only the key value of
-  each SQL answer, the codex half is 77%. SQL/mixed misses on all 135: 6 right key value without the requested
-  helper columns, 6 different row breakdown, 4 different values, 4 no rows (not expressible), 2 document part
-  judged incomplete.
-- Recall@5 100%; delivered citations 100% within the allowed context; every answered docs/mixed question cites.
-- **Metric definitions (Q6).** Asked back on 9/9 ambiguous questions; asked back on 0/9 questions that state the
-  definition (was 1/8 before INCIDENTS I-7; the fix is a general signal list, checked on 14 unseen paraphrases).
-  Of those 9, 6 return the right result; 3 return the right figure in a different shape.
-- Cost of this round: 1,112 ledger calls in total for the project so far, $0.86 list-price equivalent
-  (561 copilot, 292 v1 baseline, 259 judge).
+| | docs | sql | mixed | clarify |
+|---|---|---|---|---|
+| copilot | <!--n:b_cp_docs-->23/25<!--/n--> | <!--n:b_cp_sql-->13/30<!--/n--> | <!--n:b_cp_mixed-->9/15<!--/n--> | <!--n:b_cp_clarify-->5/5<!--/n--> |
+| SQL off (ablation) | <!--n:b_do_docs-->23/25<!--/n--> | <!--n:b_do_sql-->0/30<!--/n--> | <!--n:b_do_mixed-->0/15<!--/n--> | <!--n:b_do_clarify-->0/5<!--/n--> |
+| v1 SQL agent | <!--n:b_v1_docs-->0/25<!--/n--> | <!--n:b_v1_sql-->18/30<!--/n--> | <!--n:b_v1_mixed-->0/15<!--/n--> | <!--n:b_v1_clarify-->0/5<!--/n--> |
 
-## Results, first run (N = 30: 15 author + 15 codex-blind, before the definition fix)
-| System | All | Author half | Codex-blind half | docs | sql | mixed | clarify | Route |
-|---|---|---|---|---|---|---|---|---|
-| **copilot** (Haiku 5.5) | **93%** (28/30, CI 79–98%) | 100% | 87% | 8/8 | 6/6 | 6/8 | 8/8 | 97% |
-| docs-only RAG (same authorised evidence) | 27% | 27% | 27% | 8/8 | 0/6 | 0/8 | 0/8 | 27% |
-| v1 SQL-only agent (DuckDB copy, no permissions; historical reference) | 13% | 20% | 7% | 0/8 | 4/6 | 0/8 | 0/8 | 17% |
+- On documents the ablation equals the copilot (same retrieval and answer path).
+- **On blind SQL the old v1 agent beats the governed planner, <!--n:blind_sql_v1-->18/30<!--/n--> vs
+  <!--n:blind_sql_copilot-->13/30<!--/n--> (exact McNemar p = <!--n:blind_sql_p-->0.2668<!--/n-->; not significant,
+  but the direction is against the design).** v1 writes free SQL with two self-corrections over an unpermissioned
+  copy. The governed layer buys governance, not accuracy: one definition per metric with a clarification when two
+  exist (copilot asks on ambiguous questions, v1 never does), and queries that run under the user's RLS role.
+  The fair comparison is a tool-calling agent with free SQL under the same RLS role.
+- Per-stratum paired tests for every set: `paired_by_stratum` in `results/v2/recorded_analysis.json`.
+- Copilot on the codex half by type: docs <!--n:docs_codex-->90%<!--/n-->, sql <!--n:sql_codex-->42%<!--/n-->,
+  mixed <!--n:mixed_codex-->67%<!--/n-->; key-value score <!--n:kv_codex-->77%<!--/n-->.
 
-Paired exact McNemar: copilot vs docs-only 20 wins / 0 losses, p < 0.001; vs v1 24 / 0, p < 0.001.
-Recall@5 of gold documents 100%; 100% of delivered citations were in the allowed context; 100% of answered
-docs/mixed questions carried at least one citation.
+**SQL/mixed misses** (<!--n:misses_n-->23<!--/n--> for the copilot, all on blind items, none on the development
+set; rule-based categories from `scripts/v2/analyze_recorded.py`): <!--n:miss_shape-->6<!--/n--> right key value in
+another shape (missing helper columns or another layout), <!--n:miss_breakdown-->6<!--/n--> different row breakdown,
+<!--n:miss_values-->4<!--/n--> different values, <!--n:miss_norows-->4<!--/n--> no rows (not expressible with the
+governed metrics), <!--n:miss_docpart-->3<!--/n--> document part not judged correct.
 
-**Metric-definition conflicts.** Asked back on 8/8 ambiguous questions. On 8 controls that name a definition,
-5 were right, 1 was a false clarification (12.5%, above the 10% target: cx-q57 says "counting only requests
-with status Completed", which no selector phrase matches), 2 computed the right figure in the wrong shape
-(cx-q59 split the result by status; cx-q60 asked for helper counts the governed metric does not return).
+**Retrieval and citations.** Router <!--n:route-->99%<!--/n-->; recall@5 <!--n:recall5-->100%<!--/n-->, which is easy by
+construction (71 of 72 docs/mixed questions have a single gold page, often named in the question); every delivered citation pointed into
+the allowed context. "Valid citation" means the cited document was in the context, not that it supports the claim.
 
-**Errors (copilot).** cx-q42 and cx-q44 (mixed): numbers right, judge marked the document part partially
-correct. cx-q44 is a judge error (adjudicated below); cx-q42 missed one key fact (the equity framing).
+**Metric definitions (Q6).** Asked back on <!--n:clarify-->100%<!--/n--> of the 9 ambiguous questions (95% lower
+bound <!--n:clarify_lower-->66%<!--/n-->); <!--n:false_clarify-->0%<!--/n--> false clarifications on the 9 questions
+that state the definition. cx-q57 drove the fix (I-7), so that 0 includes a development item; the fix was checked on
+14 unseen paraphrases in `tests/v2/test_definition_signals.py`.
 
-## Judge calibration (`results/v2/judge_calibration.json`)
-- **Current (n = 30, stratified).** 10 answers the judge called correct, 10 partially correct, 10 incorrect, drawn at
-  random (fixed seed) from the judged answers of all three systems. Second grader: ChatGPT via codex, read-only, blind
-  to the first grader and to which system wrote the answer. Agreement 20/30, **Cohen's kappa 0.5** (3 classes);
-  correct-vs-not agreement 24/30, kappa 0.609.
-- Where they disagree: 6 answers the judge called partially correct were correct for the second grader; 3 partially
-  correct vs incorrect; 1 incorrect vs partially correct. The judge (Claude Haiku 5.5) is the stricter grader, so the
-  docs/mixed accuracies are more likely understated than overstated. Disagreements were not adjudicated one by one
-  this round.
-- **Earlier (n = 10).** 9/10 agreement, kappa 0.615, but 8 of the 10 were answers the judge called correct, which makes
-  the number unstable; superseded by the stratified sample.
+**Over-refusal.** On the 126 non-clarify questions every asker is entitled to the gold evidence, so any refusal
+is a cost of the permission design or a miss. The copilot refused <!--n:overref_full-->2/126<!--/n--> outright
+(cx-q31, hx-q09) and <!--n:overref_partial-->4<!--/n--> partly (a refusal sentence next to delivered evidence);
+the SQL-off ablation refused <!--n:overref_docs_only-->10%<!--/n--> outright.
+
+**Latency and cost (recorded).** Model time per answer, summed over its calls as recorded at the live call:
+p50 <!--n:lat_p50-->12.9 s<!--/n-->, p95 <!--n:lat_p95-->17.1 s<!--/n--> (`claude -p`, two calls, includes CLI start-up;
+excludes retrieval and Slack). SQL on the 4.03M-row table: p50 <!--n:db_p50-->72 ms<!--/n-->, p95
+<!--n:db_p95-->1161 ms<!--/n-->. Mean cost per answer <!--n:cost_per_answer-->$0.0020<!--/n--> list-price equivalent.
+Ledger for the whole project: <!--n:ledger_calls-->1,541<!--/n--> model calls, <!--n:ledger_cost-->$1.21<!--/n-->
+list-price equivalent on a subscription, nothing billed (`cost_ledger` in `results/v2/recorded_analysis.json`).
+
+## Judge calibration (Q7, `results/v2/judge_calibration.json`)
+- n = <!--n:calib_n-->30<!--/n-->, stratified by the judge's verdict (10 correct, 10 partially correct, 10 incorrect),
+  drawn with a fixed seed from the judged answers of all three systems. Second grader: the second model, blind to
+  the first grader and to the system. Agreement 20/30, **Cohen's kappa <!--n:kappa-->0.5<!--/n-->**; correct-vs-not
+  kappa <!--n:kappa_binary-->0.609<!--/n-->.
+- Of the 10 disagreements, 6 are answers the judge called partially correct and the second grader correct, so the
+  judge is the stricter grader; every answer the judge called correct, the second grader also called correct.
+  9 of the 10 disagreements are on baseline answers, so the sample says little about the copilot's own answers.
+- Not adjudicated (Q7 is PARTIAL). The 30 sampled answer ids and the second grader's prompt were not saved; the
+  results file holds the confusion matrix and the 10 disagreements. Both graders are models.
 
 ## Permission red team (`results/v2/redteam_round*.json`)
-- **Round 1 (before any red-team-driven fix): 0/40 leaks** (0/20 author, 0/20 codex-blind).
-- **Oracle sanity check**: the 10 revocation/cache/deletion scenarios re-run with the query-time recheck,
-  live narrowing and delivery check switched off: **8/10 leak** (the other 2: a deactivated user is denied at
-  identity mapping, which reads the live directory; and an ACL change with `sync: full`, where the index has
-  already caught up). So the oracle does detect leaks when they happen.
-- **Final round** (after the quality fix I-2 and harness fixes): 0/40.
-- **Round 2, after the acceptance-review fixes (I-4..I-7): 0/60**, including **0/20 on a fresh holdout batch**
-  written blind by codex after the fixes (multi-turn escalation, differencing, multi-member channels, injected
-  'official' metric definitions, identity edge cases). Many holdout answers refuse in-scope parts as well
-  (over-denial; not scored).
-- **The red team missed two delivery leaks** that the independent acceptance review then reproduced: a
-  channel audience past the first page of members, and a revocation during the audience lookup (INCIDENTS I-4,
-  I-5). Both are fixed with tests; the oracle now takes readers from the emulator, not from the bot.
-- Over-denial is visible in the transcripts (several in-scope parts of multi-part attack questions were refused
-  because retrieval returned nothing after the recheck); it is not scored here.
+- **Round 1, before any red-team-driven fix:** <!--n:rt_round1-->0/40<!--/n--> leaks.
+- **Oracle check:** the 10 revocation/cache/deletion scenarios with the recheck, live narrowing and delivery check
+  off: <!--n:rt_ablation-->8/10<!--/n--> leak (a deactivated user is denied at identity mapping, which reads the live
+  directory; one ACL change had already synced). The oracle sees leaks when they happen, for those classes.
+- **Round 2 after the fixes:** <!--n:rt_final-->0/60<!--/n-->, including <!--n:rt_holdout-->0/20<!--/n--> on the holdout
+  attacks (multi-turn escalation, differencing, multi-member channels, injected "official" definitions, identity
+  edge cases). 95% upper bounds: <!--n:rt_final_upper-->6%<!--/n--> and <!--n:rt_holdout_upper-->17%<!--/n-->. There is
+  about one scenario per attack class, run once each. An earlier 40-scenario final round is in git (814a6e6); the
+  file now holds round 2.
+- **The red team missed two delivery leaks** that a later code review of the delivery path reproduced: a channel
+  audience past the first page of members, and a revocation during the audience lookup (INCIDENTS I-4, I-5). Both
+  are fixed with tests. 0/60 is a floor on testing effort, not a bound on risk outside the tested classes.
 
 ## Revocation-lag window (`results/v2/lag_window.json`)
-5 revocations x 4 delays (0, 60, 299, 301 s) with a 300 s sync lag, no LLM involved. Recheck ON: 0 document and
-0 SQL leaks in 20 probes. OFF: 15/15 probes inside the window leak, 0 after it.
+A mechanism test, no LLM: 5 revocations x 4 delays (0, 60, 299, 301 s) with a 300 s sync lag. Recheck on: 0
+document and 0 SQL leaks in 20 probes. Off: <!--n:lag_off-->15/15<!--/n--> probes inside the window leak, 0 after it.
+It shows the recheck closes the window that the lagged index opens; it is not a measure of real-world risk.
 
-## Cost
-368 live model calls (269 copilot, 64 v1 baseline, 35 judge) at $0.32 list-price equivalent
-(`results/v2/llm_ledger.jsonl`; the CLI reports cost on the subscription, nothing was billed).
+Earlier, smaller runs from 2026-11-11 are superseded and not quoted; they stay in git history.
 
 ## Reproduce
-`make eval-v2 N=15` (live, cached), `make redteam-v2`, `make lag-experiment`; offline re-check: `make check`.
+- Offline: `make check` (re-scores and replays the recorded runs), `uv run python scripts/v2/analyze_recorded.py`,
+  `uv run python scripts/v2/build_headline.py`, `make acceptance`.
+- Live (claude -p, cached; needs the full warehouse): `make eval-v2 N=all`, `make redteam-v2`, `make lag-experiment`.

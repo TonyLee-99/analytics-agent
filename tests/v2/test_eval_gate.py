@@ -57,3 +57,17 @@ def test_pipeline_replays_from_caches(monkeypatch):
         assert got["text"] == recorded[i]["text"], i
         assert got["rows"] == recorded[i]["rows"], i
     assert os.environ["AA_LLM_BACKEND"] == "replay"
+
+
+def test_judge_calibration_kappa_recomputes_from_its_confusion_matrix():
+    cal = json.loads((V2_RESULTS / "judge_calibration.json").read_text())
+    pairs = {tuple(k.split("|")): v for k, v in cal["confusion"].items()}
+    n = sum(pairs.values())
+    labels = sorted({a for a, _ in pairs} | {b for _, b in pairs})
+    po = sum(v for (a, b), v in pairs.items() if a == b) / n
+    pe = sum(sum(v for (a, _), v in pairs.items() if a == lab) * sum(v for (_, b), v in pairs.items() if b == lab)
+             for lab in labels) / n ** 2
+    assert n == cal["n"]
+    assert round(po, 3) == cal["agreement"]
+    assert round((po - pe) / (1 - pe), 3) == cal["cohen_kappa"]
+    assert len(cal["disagreements"]) == n - sum(v for (a, b), v in pairs.items() if a == b)
