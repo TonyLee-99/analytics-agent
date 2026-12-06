@@ -78,6 +78,9 @@ def build(base: Path = V2_RESULTS) -> dict[str, str]:
             "clean_v1": pct(s["v1_sql"]["clean_blind"]["accuracy"]),
             "blind_sql_copilot": f"{sq['copilot']}/{sq['n']}", "blind_sql_v1": f"{sq['v1_sql']}/{sq['n']}",
             "blind_sql_p": str(sq["p_exact"]),
+            "text_key_copilot": f"{cp['delivered_text_reports_key_value']['ok']}/"
+                                f"{cp['delivered_text_reports_key_value']['n']}",
+            "text_key_v1": f"{v1['delivered_text_reports_key_value']['ok']}/{v1['delivered_text_reports_key_value']['n']}",
             "overref_full": f"{orf['full']}/{orf['n']}", "overref_partial": str(orf["partial"]),
             "overref_docs_only": pct(s["docs_only"]["over_refusal_benign"]["full_rate"]),
             "overref_docs_only_n": f"{s['docs_only']['over_refusal_benign']['full']}/"

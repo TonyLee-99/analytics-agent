@@ -23,12 +23,21 @@ restriction from the policy model (`scripts/v2/build_gold.py`), frozen in `gold_
 Gold SQL was written by the same model that wrote the questions; nobody audited it item by item.
 
 ## Metrics (fixed before the first scored run; `src/analytics_agent/eval/copilot_eval.py`)
-- **sql**: deterministic row match against gold: same row count; each gold row matched to a distinct system row
-  whose numbers cover the gold numbers one-to-one within 1% and whose labels include the gold labels. Known
-  leniency: row order is not checked, so values swapped between two labelled rows can still pass if the labels
-  are not in the row; the 1% tolerance also accepts a count of 1,009 for 1,000. Known strictness: requested
-  helper columns are required, which penalises governed metrics that return a fixed shape. Secondary
-  "key value" score: only the last numeric value of each gold row must match.
+- **sql**: deterministic row match against gold: same row count; one column mapping for the whole result
+  (each numeric gold column to a distinct system column, the same for every row); each gold row matched to a
+  distinct system row whose mapped values agree and whose labels include the gold labels. Integer counts must
+  be equal; other numbers within 1% (a fraction may be given as a percentage). A column may sit in another
+  position only if it is identifiable, by a shared name word or by kind (count vs fraction), with at most one
+  identified by elimination, so two same-kind counts that trade places fail. Row order is not checked. Known
+  strictness: requested helper columns are required, which penalises governed metrics that return a fixed
+  shape. Secondary "key value" score: only the last numeric gold column must match.
+  This mapping rule replaced an earlier per-row bag-of-numbers match (it accepted `[[20, 10]]` for
+  `[[10, 20]]`, and 1,009 for a count of 1,000) after the final run; re-scoring every recorded run with it
+  changed no published number (`tests/v2/test_scorer.py`).
+- **Delivered text** (reported separately, not part of accuracy): for items whose rows are right and whose
+  gold result is one row, whether the answer text states the asked-for figure (as rounded for display):
+  copilot <!--n:text_key_copilot-->32/32<!--/n-->, v1 <!--n:text_key_v1-->23/23<!--/n-->. Any number in the
+  text that equals the figure counts, so this checks presence, not that the sentence attaches it correctly.
 - **docs**: LLM judge (Claude Haiku 5.5, the same model family as the system) against reference answer + key
   facts; only "correct" counts.
 - **mixed**: SQL match AND judge correct. **clarify**: the system asked which definition.

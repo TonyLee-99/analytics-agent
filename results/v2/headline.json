@@ -42,6 +42,8 @@
  "blind_sql_copilot": "13/30",
  "blind_sql_v1": "18/30",
  "blind_sql_p": "0.2668",
+ "text_key_copilot": "32/32",
+ "text_key_v1": "23/23",
  "overref_full": "2/126",
  "overref_partial": "4",
  "overref_docs_only": "10%",

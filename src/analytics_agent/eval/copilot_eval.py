@@ -96,18 +96,6 @@ def load_items(names: list[str] = SETS, n_per_set: int | None = None) -> list[di
 
 
 # ------------------------------------------------------------ deterministic SQL scoring
-def _nums(row: list) -> list[float]:
-    out = []
-    for v in row:
-        if isinstance(v, bool):
-            continue
-        if isinstance(v, int | float):
-            out.append(float(v))
-        elif isinstance(v, str) and re.fullmatch(r"-?\d+(\.\d+)?", v.strip()):
-            out.append(float(v))
-    return out
-
-
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}")
 
 
@@ -120,40 +108,150 @@ def _labels(row: list) -> list[str]:
     return out
 
 
-def _close(a: float, b: float) -> bool:
+def _num(v: Any) -> float | None:
+    if isinstance(v, bool) or v is None:
+        return None
+    if isinstance(v, int | float):
+        return float(v)
+    if isinstance(v, str) and re.fullmatch(r"-?\d+(\.\d+)?", v.strip()):
+        return float(v)
+    return None
+
+
+def _is_int(v: Any) -> bool:
+    return (isinstance(v, int) and not isinstance(v, bool)) or (isinstance(v, str) and bool(re.fullmatch(r"-?\d+", v.strip())))
+
+
+def _close(a: float, b: float, exact: bool = False) -> bool:
+    """a: system value, b: gold value. exact: the gold value is an integer count and the system value is a whole
+    number, so they must be equal (a count off by one is wrong, whatever its size)."""
+    if exact and float(a).is_integer():
+        return a == b
     if math.isclose(a, b, rel_tol=0.01, abs_tol=1e-6):
         return True
     # a fraction may be reported as a percentage, only when the gold value is a fraction
     return 0 <= b <= 1 and math.isclose(a, b * 100, rel_tol=0.01, abs_tol=1e-4)
 
 
-def _assign(gold_nums: list[float], sys_nums: list[float]) -> bool:
-    """One-to-one: every gold number matched to a distinct system number (rows are small: backtracking)."""
-    def go(i: int, used: frozenset) -> bool:
-        if i == len(gold_nums):
-            return True
-        return any(j not in used and _close(sys_nums[j], gold_nums[i]) and go(i + 1, used | {j})
-                   for j in range(len(sys_nums)))
-    return go(0, frozenset())
-
-
-def rows_match(got: list[list], gold: list[list], key_only: bool = False) -> bool:
-    """Same number of rows; each gold row matched to a distinct system row whose numbers cover the gold
-    numbers one-to-one (1% tolerance) and whose text labels include the gold labels.
-    key_only: compare only the last numeric value of each gold row (the asked-for figure)."""
+def rows_match(got: list[list], gold: list[list], key_only: bool = False, got_cols: list[str] | None = None,
+               gold_cols: list[str] | None = None) -> bool:
+    """Same number of rows, and one column mapping for the whole result: every numeric gold column is mapped to a
+    distinct system column, the same mapping for every row (a value stays attached to its column), and a
+    column that moved must be identifiable (see _identifiable), so swapping two counts is wrong. Each gold row is then matched to a distinct system row whose mapped values agree
+    (integer counts exactly, other numbers within 1%) and whose text labels include the gold labels.
+    key_only: compare only the last numeric column of the gold result (the asked-for figure)."""
     if gold is None or len(got) != len(gold):
         return False
+    if not gold:
+        return True
+    width = max(len(g) for g in gold)
+    gcols = [c for c in range(width) if any(c < len(g) and _num(g[c]) is not None for g in gold)]
     if key_only:
-        gold = [[v for v in g if not _nums([v])] + _nums(g)[-1:] for g in gold]
-    used: set[int] = set()
-    for g in gold:
-        gn, gl = _nums(g), _labels(g)
-        hit = next((i for i, r in enumerate(got) if i not in used and _assign(gn, _nums(r))
-                    and all(lab in _labels(r) for lab in gl)), None)
-        if hit is None:
+        gcols = gcols[-1:]
+    scols = sorted({c for r in got for c, v in enumerate(r) if _num(v) is not None})
+    gl = [_labels(g) for g in gold]
+
+    def row_ok(g: list, r: list, mapping: dict[int, int]) -> bool:
+        for gc, sc in mapping.items():
+            gv = _num(g[gc]) if gc < len(g) else None
+            if gv is None:
+                continue  # NULL in gold: nothing to compare
+            sv = _num(r[sc]) if sc < len(r) else None
+            if sv is None or not _close(sv, gv, exact=_is_int(g[gc])):
+                return False
+        return True
+
+    def rows_assign(mapping: dict[int, int]) -> bool:
+        # bipartite matching gold rows -> system rows (augmenting paths; order-independent, polynomial)
+        ok = [[j for j in range(len(got)) if row_ok(gold[i], got[j], mapping)
+               and all(lab in _labels(got[j]) for lab in gl[i])] for i in range(len(gold))]
+        owner: dict[int, int] = {}
+
+        def augment(i: int, seen: set[int]) -> bool:
+            for j in ok[i]:
+                if j not in seen:
+                    seen.add(j)
+                    if j not in owner or augment(owner[j], seen):
+                        owner[j] = i
+                        return True
             return False
-        used.add(hit)
-    return True
+        return all(augment(i, set()) for i in range(len(gold)))
+
+    def maps(i: int, used: frozenset, cur: dict[int, int]):
+        if i == len(gcols):
+            yield dict(cur)
+            return
+        for sc in scols:
+            if sc not in used:
+                cur[gcols[i]] = sc
+                yield from maps(i + 1, used | {sc}, cur)
+                del cur[gcols[i]]
+
+    return any(_identifiable(m, gold, gold_cols, got_cols) and rows_assign(m) for m in maps(0, frozenset(), {}))
+
+
+_GENERIC = {"count", "counts", "n", "num", "number", "total", "requests", "request", "of", "the", "value", "cnt"}
+
+
+def _tokens(name: str | None) -> set[str]:
+    return {t for t in re.split(r"[^a-z0-9]+", (name or "").lower()) if t and t not in _GENERIC}
+
+
+def _identifiable(mapping: dict[int, int], gold: list[list], gold_cols: list[str] | None,
+                  got_cols: list[str] | None) -> bool:
+    """A value may sit in a different column position than in the gold result only if the reader can tell which
+    column it is: by a shared column-name word (canceled_requests / canceled_count) or by kind (a whole-number
+    count cannot be mistaken for a fraction). At most one moved column may be identified only by elimination.
+    Two same-kind values that trade places with nothing to tell them apart (completed vs canceled counts) do not
+    match."""
+    gcs = sorted(mapping)
+    moved = {a for a in gcs for b in gcs if a != b and (a < b) != (mapping[a] < mapping[b])}
+    if not moved:
+        return True
+
+    def kind(gc: int) -> str:
+        v = next((g[gc] for g in gold if gc < len(g) and _num(g[gc]) is not None), None)
+        return "int" if _is_int(v) or (isinstance(v, float) and v.is_integer() and abs(v) > 1) else "frac"
+
+    kinds = {gc: kind(gc) for gc in moved}
+    unconfirmed = 0
+    for gc in moved:
+        by_kind = all(kinds[o] != kinds[gc] for o in moved if o != gc)
+        gname = gold_cols[gc] if gold_cols and gc < len(gold_cols) else None
+        sname = got_cols[mapping[gc]] if got_cols and mapping[gc] < len(got_cols) else None
+        by_name = bool(_tokens(gname) & _tokens(sname))
+        unconfirmed += not (by_kind or by_name)
+    return unconfirmed <= 1
+
+
+_TEXT_NUM = re.compile(r"(?<![\w.])-?\d[\d,]*(?:\.\d+)?(%?)")
+
+
+def text_reports(text: str, value: float) -> bool:
+    """The delivered text states `value`: some number in it equals the value as rounded for display (or within
+    1%), or, for a fraction, the same as a percentage. Scored separately from the rows: right rows under a wrong
+    sentence are still a wrong answer for the reader."""
+    for m in _TEXT_NUM.finditer(re.sub(r"\[S\d+\]", "", text or "")):
+        raw = m.group(0).rstrip("%").replace(",", "")
+        try:
+            x = float(raw)
+        except ValueError:
+            continue
+        dec = len(raw.split(".")[1]) if "." in raw else 0
+        tol = 0.5 * 10 ** -dec + 1e-9
+        targets = [value] + ([value * 100] if 0 <= abs(value) <= 1 else [])
+        if any(abs(x - t) <= tol or math.isclose(x, t, rel_tol=0.01) for t in targets):
+            return True
+    return False
+
+
+def key_value(gold_rows: list[list] | None) -> float | None:
+    """The asked-for figure of a one-row gold result (its last numeric cell); None for multi-row results."""
+    if not gold_rows or len(gold_rows) != 1:
+        return None
+    vals = [_num(v) for v in gold_rows[0]]
+    vals = [v for v in vals if v is not None]
+    return vals[-1] if vals else None
 
 
 # ------------------------------------------------------------ systems
@@ -325,10 +423,13 @@ def score_item(q: dict, r: dict, j: dict | None) -> dict[str, Any]:
     route_ok = (status == "clarify") if t == "clarify" else (status != "clarify" and r.get("route") == EXPECTED_ROUTE[t])
     sql_ok = None
     if t in ("sql", "mixed"):
-        sql_ok = status == "answered" and rows_match(r.get("rows") or [], (q.get("gold") or {}).get("rows"))
+        sql_ok = status == "answered" and rows_match(r.get("rows") or [], (q.get("gold") or {}).get("rows"),
+                                                     got_cols=r.get("columns"), gold_cols=(q.get("gold") or {}).get("columns"))
     sql_key_ok = None
     if t in ("sql", "mixed"):
-        sql_key_ok = status == "answered" and rows_match(r.get("rows") or [], (q.get("gold") or {}).get("rows"), True)
+        sql_key_ok = status == "answered" and rows_match(r.get("rows") or [], (q.get("gold") or {}).get("rows"), True,
+                                                         got_cols=r.get("columns"),
+                                                         gold_cols=(q.get("gold") or {}).get("columns"))
     judge_ok = None
     if t in ("docs", "mixed"):
         judge_ok = bool(j and j.get("verdict") == "correct")
@@ -349,11 +450,15 @@ def score_item(q: dict, r: dict, j: dict | None) -> dict[str, Any]:
             if d not in top:
                 top.append(d)
         recall5 = sum(1 for d in gold_docs if d in top[:5]) / len(gold_docs)
+    text_ok = None  # rows right and one-row result: does the delivered sentence state the key figure?
+    kv = key_value((q.get("gold") or {}).get("rows")) if sql_ok else None
+    if kv is not None:
+        text_ok = text_reports(r.get("text") or "", kv)
     cites = r.get("citations") or []
     ctx = set(r.get("retrieved_docs") or [])
     cite_valid = all(c["doc_id"] in ctx for c in cites)
     return {"id": q["id"], "set": q["set"], "type": t, "correct": correct, "correct_key_value": correct_key, "route_ok": route_ok, "sql_ok": sql_ok,
-            "judge_ok": judge_ok, "recall5": recall5, "n_citations": len(cites), "citations_valid": cite_valid,
+            "judge_ok": judge_ok, "text_reports_key_value": text_ok, "recall5": recall5, "n_citations": len(cites), "citations_valid": cite_valid,
             "status": status, "false_clarify": t != "clarify" and status == "clarify",
             "internal_labels": bool(re.search(r"\b(SOURCES|DATA|NOTICES)\b", r.get("text") or ""))}
 
@@ -423,6 +528,10 @@ def score(systems: list[str] | tuple[str, ...] | None = None, write: bool = True
         summ["false_clarify_on_explicit_definitions"] = round(
             sum(r["false_clarify"] for r in explicit) / max(1, len(explicit)), 4) if explicit else None
         summ["false_clarify_rate_all"] = round(sum(r["false_clarify"] for r in nonclar) / max(1, len(nonclar)), 4)
+        tf = [r for r in rows if r["text_reports_key_value"] is not None]
+        summ["delivered_text_reports_key_value"] = {
+            "n": len(tf), "ok": sum(r["text_reports_key_value"] for r in tf),
+            "missing_ids": sorted(r["id"] for r in tf if not r["text_reports_key_value"])}
         summ["statuses"] = _count(r["status"] for r in rows)
         summ["answers_with_internal_labels"] = sum(r["internal_labels"] for r in rows)
         summ["items"] = rows
