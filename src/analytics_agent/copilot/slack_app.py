@@ -330,7 +330,8 @@ def main() -> None:  # pragma: no cover - needs the owner's Slack app tokens
             print("local identity override:", line)
         dep.index.sync(now=dep.clock() + dep.index.lag_s)  # make the alias visible to the index replica too
     dep.index.persist_purges = True
-    core = SlackCopilot(Copilot(dep, purge_llm_on_delete=True), client, team)
+    core = SlackCopilot(Copilot(dep, purge_llm_on_delete=True,
+                                rate_limit_per_min=int(os.environ.get("AA_RATE_LIMIT_PER_MIN", "12"))), client, team)
     SocketModeHandler(build_app(core, bot_token, client), app_token).start()
 
 

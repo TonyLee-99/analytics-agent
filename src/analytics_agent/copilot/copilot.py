@@ -11,7 +11,9 @@ import inspect
 import json
 import os
 import re
+import threading
 import time
+from collections import deque
 from dataclasses import asdict, dataclass, field
 from decimal import Decimal
 from pathlib import Path
@@ -203,8 +205,13 @@ def build_deployment(*, lag_s: float = 0.0, recheck: bool = True, rerank: bool =
 class Copilot:
     def __init__(self, dep: Deployment, llm=None, mode: str = "full", use_cache: bool = True, k: int = 6,
                  delivery_check: bool = True, trace_path: Path | None = TRACE_PATH, purge_llm_on_delete: bool = False,
-                 deadline_s: float = 90.0, deadline_clock=time.monotonic):
+                 deadline_s: float = 90.0, deadline_clock=time.monotonic, rate_limit_per_min: int | None = None):
         self.dep = dep
+        # per-user sliding window; the serving entry points turn it on (the eval replays thousands of questions
+        # for a few users and leaves it off). Over the limit: an error reply, no model call.
+        self.rate_limit_per_min = rate_limit_per_min
+        self._recent: dict[str, deque[float]] = {}
+        self._rate_lock = threading.Lock()
         # one budget per question: every model call and retry fits inside it, and a question that runs past it
         # returns an error instead of a late answer (the Slack user has already been told it is working)
         self.deadline_s, self.deadline_clock = deadline_s, deadline_clock
@@ -237,6 +244,19 @@ class Copilot:
         for fam, names in fams.items():
             lines.append(f"NOTE: '{fam}' has {len(names)} governed definitions: {', '.join(names)}.")
         return "\n".join(lines)
+
+    def _admit(self, user_id: str) -> bool:
+        if not self.rate_limit_per_min:
+            return True
+        now = self.deadline_clock()
+        with self._rate_lock:
+            q = self._recent.setdefault(user_id, deque())
+            while q and now - q[0] >= 60:
+                q.popleft()
+            if len(q) >= self.rate_limit_per_min:
+                return False
+            q.append(now)
+            return True
 
     def _purge_llm_for_doc(self, doc_id: str) -> None:
         keys = self.llm_deps.pop(doc_id, set())
@@ -307,6 +327,10 @@ class Copilot:
         user = st.users.get(user_id)
         if not user or not user["active"]:
             return self._finish(Answer("denied", "You are not authorised to use this assistant."), trace, t0)
+        if not self._admit(user_id):
+            trace.attrs["error_type"] = "RateLimited"
+            return self._finish(Answer("error", f"You have asked {self.rate_limit_per_min} questions in the last "
+                                                f"minute; please wait a moment and ask again."), trace, t0, store=False)
 
         if self.cache is not None:
             hit = self.cache.get(user_id, question)

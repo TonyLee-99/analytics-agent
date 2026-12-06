@@ -24,6 +24,7 @@ from analytics_agent.copilot.identity import IdentityError, resolve_email
 
 _lock = threading.Lock()
 _copilot = None
+RATE_LIMIT_PER_MIN = int(os.environ.get("AA_RATE_LIMIT_PER_MIN", "12"))
 
 
 def get_copilot():
@@ -35,7 +36,7 @@ def get_copilot():
             # role-table sync is a separate job (`make pg-sync`, copilot_sync role); serving holds only the gateway DSN
             dep = build_deployment(wh_sync=False)
             dep.index.persist_purges = True
-            _copilot = Copilot(dep, purge_llm_on_delete=True)
+            _copilot = Copilot(dep, purge_llm_on_delete=True, rate_limit_per_min=RATE_LIMIT_PER_MIN)
         return _copilot
 
 
