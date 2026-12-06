@@ -1,0 +1,8 @@
+{
+ "since_utc": "2026-12-06",
+ "calls": 0,
+ "cost_usd_list_price_equivalent": 0,
+ "by_tag": {},
+ "backends": [],
+ "note": "claude -p on a subscription: cost is the CLI's list-price figure; nothing was billed"
+}
