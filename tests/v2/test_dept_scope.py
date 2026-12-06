@@ -147,7 +147,7 @@ def test_raw_sql_on_an_ambiguous_governed_metric_asks(tmp_path):
 
 
 def test_raw_sql_with_the_definition_named_runs(tmp_path):
-    cp, _ = _raw(tmp_path, AVG_CLOSE)
+    cp, _ = _raw(tmp_path, AVG_CLOSE + " AND status = 'Completed'")  # the SQL implements the named definition
     a = cp.ask("maria", "What is the median time to close for CDOT requests, completed requests only?")
     assert a.status == "answered" and len(cp.dep.warehouse.calls) == 1
     assert a.trace["raw_sql_family"] == {"family": "time_to_close", "named_variant": "median_days_to_close_completed"}

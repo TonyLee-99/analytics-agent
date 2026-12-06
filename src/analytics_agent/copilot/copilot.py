@@ -118,6 +118,87 @@ def raw_sql_departments(sql_text: str) -> set[str]:
     return out
 
 
+# What raw SQL must (and must not) restrict in its row-level WHERE clauses to compute a governed variant: the
+# population axis on which the two definitions of a family differ. Mirrors the `filter` of each metric in
+# semantic/chicago311.yaml; tests/v2/test_raw_sql_definition.py checks that the two stay in step.
+RAW_SQL_POPULATION: dict[str, dict[str, set[str]]] = {
+    "median_days_to_close_completed": {"requires": {"status=completed"}, "forbids": set()},
+    "median_days_to_close_all_closed": {"requires": set(), "forbids": {"status=completed"}},
+    "sla_attainment_resolved": {"requires": {"status=completed", "not is_duplicate", "benchmark_days>0"},
+                                "forbids": set()},
+    "sla_attainment_all_requests": {"requires": {"not is_duplicate", "benchmark_days>0"},
+                                    "forbids": {"status=completed"}},
+}
+
+
+def _canon_predicates(node: Any) -> set[str]:
+    """Canonical names for the population predicates a boolean expression asserts (AND-ed parts only)."""
+    from sqlglot import exp
+
+    out: set[str] = set()
+    parts = list(node.flatten()) if isinstance(node, exp.And) else [node]
+    for c in parts:
+        if isinstance(c, exp.Paren):
+            out |= _canon_predicates(c.this)
+            continue
+        if isinstance(c, exp.Not) and isinstance(c.this, exp.Column):
+            out.add(f"not {c.this.name.lower()}")
+        elif isinstance(c, exp.EQ | exp.Is) and isinstance(c.this, exp.Column):
+            col, val = c.this.name.lower(), c.expression
+            if isinstance(val, exp.Boolean):
+                out.add(col if val.this else f"not {col}")
+            elif isinstance(val, exp.Literal) and val.is_string:
+                out.add(f"{col}={val.this.strip().lower()}")
+        elif isinstance(c, exp.In) and isinstance(c.this, exp.Column):
+            vals = c.expressions
+            if len(vals) == 1 and isinstance(vals[0], exp.Literal) and vals[0].is_string:
+                out.add(f"{c.this.name.lower()}={vals[0].this.strip().lower()}")
+        elif isinstance(c, exp.GT | exp.GTE) and isinstance(c.this, exp.Column) \
+                and isinstance(c.expression, exp.Literal) and not c.expression.is_string:
+            v = float(c.expression.this)
+            if (isinstance(c, exp.GT) and v >= 0) or (isinstance(c, exp.GTE) and v > 0):
+                out.add(f"{c.this.name.lower()}>0")
+    return out
+
+
+def raw_sql_population(sql_text: str) -> set[str] | None:
+    """Population predicates every row of the statement is restricted by: AND-ed conditions of WHERE clauses
+    (outer query and subqueries) and JOIN ... ON, not FILTER clauses or CASE expressions, which restrict one
+    aggregate only. None when the SQL does not parse."""
+    import sqlglot
+    from sqlglot import exp
+
+    try:
+        tree = sqlglot.parse_one(sql_text, read="postgres")
+    except sqlglot.errors.ParseError:
+        return None
+    out: set[str] = set()
+    for w in tree.find_all(exp.Where):
+        if w.find_ancestor(exp.Filter) is None:
+            out |= _canon_predicates(w.this)
+    for j in tree.find_all(exp.Join):
+        on = j.args.get("on")
+        if on is not None:
+            out |= _canon_predicates(on)
+    return out
+
+
+def raw_sql_definition_problem(sql_text: str, metric: str) -> str | None:
+    """Why raw SQL does not compute governed `metric` (None when it does, or when the metric has no rule)."""
+    rule = RAW_SQL_POPULATION.get(metric)
+    if rule is None:
+        return None
+    have = raw_sql_population(sql_text)
+    if have is None:
+        return "the query could not be read"
+    missing, extra = rule["requires"] - have, rule["forbids"] & have
+    if missing:
+        return "it does not restrict to " + ", ".join(sorted(missing))
+    if extra:
+        return "it restricts to " + ", ".join(sorted(extra)) + ", which this definition does not"
+    return None
+
+
 def definition_signals(question_lower: str, variants: dict[str, dict]) -> list[str]:
     """Variants of a metric family the question explicitly asks for.
 
@@ -611,6 +692,15 @@ class Copilot:
                 if clar:  # the question does not say which definition: ask, as on the governed path
                     ans.status, ans.text = "clarify", clar
                     trace.attrs["clarify_reason"] = "metric_definition_conflict"
+                    return None
+                # naming a variant is not proof the SQL implements it: the population must match the definition
+                why = raw_sql_definition_problem(plan["raw_sql"], chosen[0]) if chosen else None
+                if why:
+                    label = self.layer.metrics[chosen[0]]["label"]
+                    notices.append(f"The query was not run: it does not use the governed definition '{label}' "
+                                   f"({why}).")
+                    trace.attrs["raw_sql_definition_mismatch"] = {"metric": chosen[0], "why": why}
+                    trace.attrs["degraded"] = "definition_mismatch"  # never cached: a retry may conform
                     return None
             sql_text = plan["raw_sql"]
             trace.attrs["raw_sql"] = True
