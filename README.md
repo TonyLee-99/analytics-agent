@@ -9,6 +9,8 @@ are not entitled to, even while their access is changing.
 
 Demo page built from recorded runs: https://tonylee-99.github.io/analytics-agent/
 
+![Demo page: headline numbers and the comparison table](docs/img/demo.png)
+
 ## Results
 Questions "blind" were written by a second model (GPT via the Codex CLI) that saw the documents, schema and
 metric catalog but not the code. Details and every per-stratum number: [docs/EVAL.md](docs/EVAL.md).
@@ -23,7 +25,9 @@ metric catalog but not the code. Details and every per-stratum number: [docs/EVA
 | Leaks inside a 300 s revocation-lag window | 0 | recheck off: <!--n:lag_off-->15/15<!--/n--> |
 
 What the numbers say: the permission design holds up under the tests here, and the answer quality on new SQL
-questions is the weak part. A free-SQL agent beat the governed metric layer on blind SQL questions.
+questions is the weak part. A free-SQL agent beat the governed metric layer on blind SQL questions. An agent arm
+that keeps every permission check (`copilot/agent.py`) is built and its comparison with the pipeline is
+pre-registered ([docs/AGENT_EVAL.md](docs/AGENT_EVAL.md)); it has not been run yet.
 
 **Live vs Simulated.** Real: the 311 data, the documents, every model output and every number above, and a live
 Slack app (Socket Mode) that the author smoke-tested in one session on 2026-11-11 (it found three delivery bugs,
@@ -59,7 +63,8 @@ ranking, runs SQL under the user's role, and re-checks every dependency right be
 ```bash
 make init                  # pinned deps + committed replay caches
 make pg-start              # local Postgres 16 (permission tests run against it)
-make check                 # lint, tests, eval gate; offline, zero model calls
+make check                 # lint, types, tests, eval gate; offline, zero model calls
+make trace-demo            # recorded answers as OpenTelemetry GenAI spans
 ```
 The full-data path (`make pg-load`) needs the separate chicago-311-warehouse build; live runs use Claude Haiku 5.5
 through the Claude CLI (`make eval-v2 N=all`, `make redteam-v2`); Slack: `make slack-live` (RUNBOOK).

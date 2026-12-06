@@ -42,7 +42,7 @@ at the end.
 | D3 | Every answer writes a trace with: user, DB role, live departments, route, retrieved/denied/rechecked counts, SQL, tokens, latency, cost | `pytest tests/v2/test_trace.py` | PASS (5 tests); every return path now emits the same trace schema |
 | D4 | `make check` runs offline (replay backend, zero LLM calls) and includes the eval gate; CI runs it | `make check` | PASS: `make check` is offline (replay backend, zero model calls) incl. the eval gate; GitHub Actions runs it with a Postgres 16 service |
 | D5 | README headline numbers equal `results/v2/*.json` (test); v1 results still reproduce from recorded runs | `pytest tests/test_readme_numbers.py`, `make reproduce-results` | PASS: every README/EVAL/ACCEPTANCE number is a marker checked against `results/v2/headline.json`, which is rebuilt from results/ in the test (`tests/v2/test_readme_v2.py`); v1 `make reproduce-results` reproduces with no diff |
-| D6 | Static demo page built from recorded real runs, screenshotted with Playwright | `make site` | PASS: site/index.html, docs/img/demo.png |
+| D6 | Static demo page built from recorded real runs, screenshotted with Playwright | `make site` | PASS: site/index.html, docs/img/demo.png (regenerated 2026-12-06 from the current page with headless Chrome) |
 
 ## T. Pipeline vs agent arm (pre-registered 2026-12-06, before any run)
 Both arms answer the same 131 questions (135 minus 4 whose gold SQL returns nothing on the fixture: au-q26,
