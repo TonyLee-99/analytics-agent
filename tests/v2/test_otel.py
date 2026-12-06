@@ -26,3 +26,50 @@ def test_spans_follow_genai_conventions_and_hold_no_text(tmp_path, monkeypatch):
     assert sql["attributes"]["copilot.db_role"] == "cu_maria"
     raw = out.read_text()
     assert not any(text in raw for _, text, _ in DOCS.values()) and "42 requests; see" not in raw
+
+
+# Reviewed bug (round 3): every child span was exported as OK, so a failed warehouse call or model call looked
+# like a successful step in a trace viewer.
+def _spans(tmp_path, monkeypatch, cp, q="how many pothole requests?"):
+    out = tmp_path / "otel.jsonl"
+    monkeypatch.setenv("AA_OTEL_JSONL", str(out))
+    try:
+        cp.ask("maria", q)
+    except Exception:  # noqa: BLE001 - the export happens either way
+        pass
+    return [json.loads(x) for x in out.read_text().splitlines()]
+
+
+def test_trace_status_marks_a_failed_warehouse_span_as_error(tmp_path, monkeypatch):
+    from analytics_agent.copilot.warehouse import QueryResult
+
+    mq = {"metrics": ["requests"], "dimensions": [], "filters": []}
+    cp = small_copilot(tmp_path, llm=mock_llm(route="sql", metric_query=mq, answer="The query failed."))
+    cp.dep.warehouse.query = lambda u, d, s: QueryResult(False, [], [], error="OperationalError: timeout",
+                                                         role="cu_maria", live_depts=tuple(sorted(d)))
+    spans = _spans(tmp_path, monkeypatch, cp)
+    (sql,) = [s for s in spans if s["attributes"].get("db.system.name")]
+    assert sql["status"]["code"] == "ERROR" and "timeout" in sql["status"]["message"]
+    assert all(s["status"]["code"] == "OK" for s in spans if s is not sql)
+
+
+def test_trace_status_marks_a_model_call_that_raised_as_error(tmp_path, monkeypatch):
+    from analytics_agent.copilot import prompts as P
+    from analytics_agent.llm.mock import MockLLM
+
+    def responder(system, prompt, sample):
+        if system == P.PLAN_SYSTEM:
+            raise TimeoutError("provider timed out")
+        return "x"
+    cp = small_copilot(tmp_path, llm=MockLLM(responder))
+    spans = _spans(tmp_path, monkeypatch, cp)
+    failed = [s for s in spans[1:] if s["status"]["code"] == "ERROR"]
+    assert failed and failed[0]["events"][0]["attributes"]["exception.type"] == "TimeoutError"
+    assert spans[0]["status"]["code"] == "ERROR"
+
+
+def test_trace_status_marks_a_guard_rejection_as_error():
+    from analytics_agent.copilot.otel import span_status
+
+    assert span_status({"name": "sql", "guard_ok": False, "guard_errors": ["DELETE not allowed"]})["code"] == "ERROR"
+    assert span_status({"name": "sql", "guard_ok": True, "ok": True}) == {"code": "OK"}

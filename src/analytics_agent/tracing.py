@@ -44,6 +44,9 @@ class Trace:
         s = Span(name, time.time(), attrs=dict(attrs))
         try:
             yield s
+        except BaseException as e:  # the step failed: say so on its span, then let the caller handle it
+            s.attrs["exception"] = {"type": type(e).__name__, "message": str(e)[:300]}
+            raise
         finally:
             s.end = time.time()
             self.spans.append(s)
