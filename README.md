@@ -76,8 +76,20 @@ through the Claude CLI (`make eval-v2 N=all`, `make redteam-v2`); Slack: `make s
 - Small blind sets: the 56 clean questions give a 95% interval of <!--n:clean_ci-->48–72%<!--/n-->. Every question and every grade was
   written by a model or by the author; the docs judge is the same model family as the system.
 - Blind SQL accuracy is low; most misses are shape (missing helper columns, another row breakdown).
-- The directory and document source are in-process event logs loaded from `config/`; a real deployment needs an
-  IdP/SCIM feed and a document change feed that all serving processes consume.
+- The directory and document source are in-process event logs loaded from `config/`. Every permission test
+  changes the same objects the serving process reads; nothing shows a running service learning about a real
+  offboarding. Two workers can disagree, and a restart rebuilds state from `config/`, dropping changes made
+  since. A real deployment needs an IdP/SCIM feed and a document change feed that every worker consumes, plus
+  a rule for serving when that feed is stale.
+- Grounding is checked per answer, not per claim: an answer that drew on documents must cite at least one
+  retrieved passage, and an answer with no document and no data abstains, but one valid citation does not prove
+  every sentence next to it.
+- `make check` replays all 60 red-team scenarios through current code (offline, same leak oracle). Tried by
+  hand: with the live recheck off the replay scores 5 leaks and the check fails; with only the delivery
+  re-check off it scores none, so that check is covered by unit tests only.
+- Load: the HTTP API refuses questions beyond `AA_V2_MAX_CONCURRENT` (default 4) per process with 503. The
+  Slack app and MCP server have no such bound, rate limits are per user and per process, the request deadline
+  is not passed down to the SQL statement timeout, and there has been no load test.
 - Which cached model responses contained a document's text is kept in an append-only index next to the
   response cache (serving only), so deletion purges them across restarts and workers sharing that disk. Entries
   cached before the index existed are not in it; clear the cache once when upgrading.

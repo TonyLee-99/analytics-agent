@@ -101,3 +101,40 @@ def test_serving_builds_without_warehouse_sync(monkeypatch):
     assert seen.get("wh_sync") is False
     src = (v2.__file__.replace("serving.py", "slack_app.py"))
     assert "build_deployment(wh_sync=False)" in open(src).read()
+
+
+def test_overload_is_refused_at_once_not_queued(client, monkeypatch):
+    """Bug: only a per-user rate limit existed, so many users together could hold every worker thread, model
+    slot and database connection; requests queued without bound."""
+    import threading as th
+
+    from analytics_agent.serving import api
+
+    gate, entered = th.Event(), []
+
+    def slow(email, question):
+        entered.append(1)
+        gate.wait(5)
+        return {"ok": True}
+    monkeypatch.setattr(v2, "ask_as_email", slow)
+    monkeypatch.setattr(api, "_V2_SLOTS", th.BoundedSemaphore(2))
+    codes, retry = [], []
+
+    def one(i):
+        body, h = signed("maria.chen@cityops.example", f"how are potholes fixed? {i}")
+        r = client.post("/v2/ask", content=body, headers=h)
+        codes.append(r.status_code)
+        retry.append(r.headers.get("retry-after"))
+    ts = [th.Thread(target=one, args=(i,)) for i in range(6)]
+    for t in ts:
+        t.start()
+    for _ in range(100):
+        if len(entered) == 2 and len(codes) == 4:
+            break
+        th.Event().wait(0.05)
+    gate.set()
+    for t in ts:
+        t.join()
+    assert len(entered) == 2 and sorted(codes) == [200, 200, 503, 503, 503, 503]
+    assert retry.count("5") == 4
+    assert api._V2_SLOTS.acquire(blocking=False) and api._V2_SLOTS.acquire(blocking=False)  # slots released

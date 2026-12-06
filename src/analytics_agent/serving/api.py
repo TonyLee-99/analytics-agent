@@ -38,6 +38,9 @@ async def lifespan(_app: FastAPI):
 
 app = FastAPI(title="analytics-agent", version="0.1.0", lifespan=lifespan)
 _V1_SLOTS = threading.BoundedSemaphore(int(os.environ.get("AA_V1_MAX_CONCURRENT", "2")))
+# Process-wide bound on copilot questions in flight (each holds model calls and a database connection).
+# Over it the request is refused at once with 503 + Retry-After instead of queueing behind the others.
+_V2_SLOTS = threading.BoundedSemaphore(int(os.environ.get("AA_V2_MAX_CONCURRENT", "4")))
 
 
 def v1_enabled() -> None:
@@ -130,9 +133,17 @@ async def ask_v2(req: CopilotRequest, request: Request, x_forwarded_email: str |
     try:
         email = v2.verify_proxy_identity(x_forwarded_email, x_identity_timestamp, x_identity_signature,
                                          method=request.method, path=request.url.path, body=await request.body())
+    except IdentityError as e:
+        raise HTTPException(403, f"identity not accepted: {e}") from e
+    if not _V2_SLOTS.acquire(blocking=False):
+        raise HTTPException(503, "overloaded: too many questions in flight, retry shortly",
+                            headers={"Retry-After": "5"})
+    try:
         return await run_in_threadpool(v2.ask_as_email, email, req.question)
     except IdentityError as e:
         raise HTTPException(403, f"identity not accepted: {e}") from e
+    finally:
+        _V2_SLOTS.release()
 
 
 @app.get("/v2/metrics")
