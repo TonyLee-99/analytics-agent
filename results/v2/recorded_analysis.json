@@ -662,6 +662,55 @@
    "p_exact": 1.0
   }
  },
+ "failure_policy": {
+  "copilot_exceptions_in_final_run": 0,
+  "copilot_retries_recorded": false,
+  "v1_failed_ids": [
+   "au-q06",
+   "au-q19",
+   "cx-q04",
+   "cx-q12",
+   "hx-q03"
+  ],
+  "blind_excluding_v1_failed": {
+   "copilot": {
+    "n": 72,
+    "correct": 47,
+    "accuracy": 0.6528,
+    "ci95": [
+     0.5376,
+     0.7525
+    ]
+   },
+   "docs_only": {
+    "n": 72,
+    "correct": 20,
+    "accuracy": 0.2778,
+    "ci95": [
+     0.1876,
+     0.3905
+    ]
+   },
+   "v1_sql": {
+    "n": 72,
+    "correct": 18,
+    "accuracy": 0.25,
+    "ci95": [
+     0.1644,
+     0.3609
+    ]
+   }
+  },
+  "blind_sql_excluding_v1_failed": {
+   "n": 30,
+   "copilot": 13,
+   "docs_only": 0,
+   "v1_sql": 18,
+   "a_only": 4,
+   "b_only": 9,
+   "p_exact": 0.2668
+  }
+ },
  "copilot_sql_mixed_misses": {
   "n": 23,
   "by_category": {

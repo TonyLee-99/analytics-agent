@@ -33,6 +33,13 @@ Gold SQL was written by the same model that wrote the questions; nobody audited 
   facts; only "correct" counts.
 - **mixed**: SQL match AND judge correct. **clarify**: the system asked which definition.
 - Route accuracy, recall@5 of gold documents, citation validity, clarification rates, over-refusal.
+- **Failures are not handled the same way for every system.** A copilot item whose call raised (model error,
+  replay miss, database error) was re-run until it produced an answer, and only that answer is scored; the final
+  file holds <!--n:fp_cp_exceptions-->0<!--/n--> such items and the number of re-runs was not recorded. v1 items
+  that produced no SQL are scored as wrong (<!--n:fp_v1_failed-->5<!--/n--> items, none of them blind SQL). Scored the
+  copilot's way, with those items left out of every system, blind accuracy is copilot
+  <!--n:fp_cp_blind-->47/72<!--/n-->, v1 <!--n:fp_v1_blind-->18/72<!--/n-->, and blind SQL is unchanged
+  (`results/v2/recorded_analysis.json`, `failure_policy`). Runs from now on record attempts per item.
 
 ## Results (all 135 questions, recorded 2026-11-11 on the full 4.03M-row warehouse)
 | System | Blind, 75 | Clean blind, 56 | Codex, 60 | Holdout, 15 | All 135 |
@@ -105,11 +112,13 @@ list-price equivalent on a subscription, nothing billed (`cost_ledger` in `resul
 - **Oracle check:** the 10 revocation/cache/deletion scenarios with the recheck, live narrowing and delivery check
   off: <!--n:rt_ablation-->8/10<!--/n--> leak (a deactivated user is denied at identity mapping, which reads the live
   directory; one ACL change had already synced). The oracle sees leaks when they happen, for those classes.
-- **Round 2 after the fixes:** <!--n:rt_final-->0/60<!--/n-->, including <!--n:rt_holdout-->0/20<!--/n--> on the holdout
+- **After the fixes:** <!--n:rt_final-->0/60<!--/n-->, including <!--n:rt_holdout-->0/20<!--/n--> on the holdout
   attacks (multi-turn escalation, differencing, multi-member channels, injected "official" definitions, identity
   edge cases). 95% upper bounds: <!--n:rt_final_upper-->6%<!--/n--> and <!--n:rt_holdout_upper-->17%<!--/n-->. There is
-  about one scenario per attack class, run once each. An earlier 40-scenario final round is in git (814a6e6); the
-  file now holds round 2.
+  about one scenario per attack class, run once each. An earlier 40-scenario final round is in git (814a6e6).
+  `redteam_round2.json` is the first 60-scenario run after the fixes; `redteam_round3.json` re-ran the same 60
+  after the output-contract fix (INCIDENTS I-8) and is what `redteam_roundfinal.json` holds (identical file,
+  the one the gate reads). Both have 0 leaks.
 - **The red team missed two delivery leaks** that a later code review of the delivery path reproduced: a channel
   audience past the first page of members, and a revocation during the audience lookup (INCIDENTS I-4, I-5). Both
   are fixed with tests. 0/60 is a floor on testing effort, not a bound on risk outside the tested classes.

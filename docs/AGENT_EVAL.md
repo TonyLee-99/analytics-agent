@@ -28,6 +28,10 @@ Criteria T1-T4 are in [ACCEPTANCE.md](ACCEPTANCE.md) section T. Decision for the
 - otherwise the pipeline stays the default and the agent result is reported as measured.
 Whatever the outcome, the numbers are published as they come out, including a loss.
 
+Failure policy (added in the second review round, still before any run): an item whose call fails is re-run
+as in the recorded evaluation, every run records `attempts` per item, and both arms are also reported with
+first-attempt failures scored as wrong.
+
 ## How to run
 ```bash
 make pg-start

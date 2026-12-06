@@ -236,12 +236,14 @@ def run(system: str, workers: int = 3, only: list[str] | None = None, sets: list
     ask, wh = make_system(system)
     RUNS.mkdir(parents=True, exist_ok=True)
     out_path = RUNS / f"eval__{system}.jsonl"
-    done = {}
+    done, failed_before = {}, {}
     if out_path.exists():
         for line in out_path.read_text().splitlines():
             r = json.loads(line)
             if r.get("status") != "exception":
                 done[r["id"]] = r
+            else:
+                failed_before[r["id"]] = r.get("attempts", 1)
 
     def one(q):
         if q["id"] in done and not fresh:
@@ -251,7 +253,9 @@ def run(system: str, workers: int = 3, only: list[str] | None = None, sets: list
             r = ask(q)
         except Exception as e:  # noqa: BLE001 - an item failure is recorded, not fatal
             r = {"status": "exception", "text": f"{type(e).__name__}: {e}"[:500]}
-        r.update({"id": q["id"], "set": q["set"], "system": system, "wall_s": round(time.time() - t0, 2)})
+        # attempts: 1 + the failed runs before this one, so first-attempt accuracy can be scored for every system
+        r.update({"id": q["id"], "set": q["set"], "system": system, "wall_s": round(time.time() - t0, 2),
+                  "attempts": failed_before.get(q["id"], 0) + 1})
         print(f"{system} {q['id']} {r.get('status')} {r.get('route')}", flush=True)
         return r
 

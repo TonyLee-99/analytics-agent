@@ -133,6 +133,23 @@ def main() -> int:
                 paired[f"copilot_vs_{other}|{label}|{t}"] = {"n": len(sel), "copilot": sum(a), other: sum(b), **m}
     out["paired_by_stratum"] = paired
 
+    # Failure policy: a copilot item whose call raised (model error, replay miss, DB) was re-run until it
+    # produced an answer and only that answer was scored; v1 items that produced no SQL ("failed") are scored as
+    # wrong. Scoring v1 the copilot's way (its failed items left out of both systems) shows how much that matters.
+    v1_run = E.load_run("v1_sql")
+    v1_failed = sorted(i for i, r in v1_run.items() if r.get("status") == "failed")
+    keep = [i for i in sorted(blind) if i not in v1_failed]
+    sq = [i for i in keep if by_id[i]["type"] == "sql"]
+    out["failure_policy"] = {
+        "copilot_exceptions_in_final_run": sum(1 for r in E.load_run("copilot").values() if r.get("status") == "exception"),
+        "copilot_retries_recorded": False,
+        "v1_failed_ids": v1_failed,
+        "blind_excluding_v1_failed": {s: block([scored[s][i] for i in keep]) for s in SYSTEMS},
+        "blind_sql_excluding_v1_failed": {"n": len(sq), **{s: sum(scored[s][i]["correct"] for i in sq) for s in SYSTEMS},
+                                          **E.mcnemar([scored["copilot"][i]["correct"] for i in sq],
+                                                      [scored["v1_sql"][i]["correct"] for i in sq])},
+    }
+
     misses = []
     for q in items:
         if q["type"] not in ("sql", "mixed"):

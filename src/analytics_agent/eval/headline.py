@@ -15,7 +15,7 @@ from analytics_agent.copilot.settings import ROOT, V2_RESULTS
 
 MARKER = re.compile(r"<!--n:([a-z0-9_]+)-->(.*?)<!--/n-->", re.S)
 DOCS = ["README.md", "docs/EVAL.md", "docs/ACCEPTANCE.md", "docs/AGENT_EVAL.md", "site/index.html",
-        "docs/decisions/0005-fixed-pipeline-or-agent-loop.md"]
+        "docs/decisions/0005-fixed-pipeline-or-agent-loop.md", "docs/ROLLOUT.md"]
 
 
 def pct(x: float) -> str:
@@ -90,6 +90,13 @@ def build(base: Path = V2_RESULTS) -> dict[str, str]:
             "kv_codex": pct(cp["codex_blind"]["accuracy_key_value"]),
             "docs_codex": pct(cp["codex_blind"]["docs_accuracy"]), "mixed_codex": pct(cp["codex_blind"]["mixed_accuracy"]),
         })
+        fp = ra.get("failure_policy")
+        if fp:
+            ex = fp["blind_excluding_v1_failed"]
+            h.update({"fp_cp_exceptions": str(fp["copilot_exceptions_in_final_run"]),
+                      "fp_v1_failed": str(len(fp["v1_failed_ids"])),
+                      "fp_cp_blind": f"{ex['copilot']['correct']}/{ex['copilot']['n']}",
+                      "fp_v1_blind": f"{ex['v1_sql']['correct']}/{ex['v1_sql']['n']}"})
         for sysname, short in (("copilot", "cp"), ("docs_only", "do"), ("v1_sql", "v1")):
             for t in ("docs", "sql", "mixed", "clarify"):
                 x = s[sysname][f"blind_{t}"]

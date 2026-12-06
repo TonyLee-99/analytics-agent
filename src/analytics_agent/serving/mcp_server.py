@@ -21,9 +21,11 @@ log = logging.getLogger(__name__)
 
 server = MCPServer(
     name="analytics-warehouse",
-    instructions="Ask business questions about the Olist marketplace warehouse in plain English. "
-                 "All SQL is read-only, row-capped and PII-masked. If the answer has status 'clarify', "
-                 "ask the user the clarification question instead of guessing.",
+    instructions="Two tool sets. ask_copilot / search_documents / list_metrics: City of Chicago 311 copilot "
+                 "(documents + service-request warehouse), answering as the one identity this server was "
+                 "started for, with that person's document and department permissions. ask / list_tables: "
+                 "the v1 text-to-SQL agent over the Olist marketplace demo (read-only, row-capped, PII-masked). "
+                 "If an answer has status 'clarify', ask the user the clarification question instead of guessing.",
 )
 
 

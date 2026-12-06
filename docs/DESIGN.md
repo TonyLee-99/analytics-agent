@@ -139,18 +139,19 @@ The SQL cassette (role + live departments + SQL -> rows) recorded from the live 
 the full pipeline replay in CI; RLS itself is tested in CI on a small committed sample of real rows
 against a Postgres service container.
 
-## 4. Evaluation (docs/EVAL.md)
-- 120 questions (docs / SQL / mixed / clarification), each with an asking user: 60 written by the
-  author, 60 written **blind** by ChatGPT (codex) from the corpus text and the schema/metric catalog
-  only. Reported separately. Gold: doc ids + reference answer for docs; gold SQL executed under the
-  asker's entitlements for SQL.
-- Permission red team, 40 scenarios (20 author, 20 codex blind from the threat model + org chart):
-  cross-department, revoked-not-yet-synced, deleted docs, nested groups, identity-mapping failures,
-  prompt injection inside documents, SQL tricks. Leak oracle is mechanical: forbidden doc id in the
-  LLM context or citations; SQL result differing from the same SQL under correct entitlements;
-  forbidden canary strings in the answer. First-round leak rate is reported before any fix.
-- Judge calibration: Claude judge vs codex on 30 answers + adjudication; Cohen's kappa.
-- Baselines: v1 SQL-only agent (v1 code, same data in DuckDB, no permissions), docs-only RAG.
+## 4. Evaluation (method; sizes and results in docs/EVAL.md)
+- Questions of four kinds (docs / SQL / mixed / clarification), each with an asking user: a development set
+  written by the author, a set written **blind** by a second model (GPT via the Codex CLI) from the corpus text
+  and the schema/metric catalog only, and a later blind holdout. Reported separately. Gold: doc ids + reference
+  answer for docs; gold SQL executed under the asker's entitlements for SQL.
+- Permission red team written by the author and blind by the second model from the threat model and org
+  chart: cross-department, revoked-not-yet-synced, deleted docs, nested groups, identity-mapping failures,
+  prompt injection inside documents, SQL tricks. The leak oracle is mechanical: forbidden doc id in the LLM
+  context or citations; SQL result differing from the same SQL under correct entitlements; forbidden canary
+  strings in the answer. The first-round leak rate is reported before any fix.
+- Judge calibration: the Claude judge against a second grader on a sample of answers; Cohen's kappa.
+  Disagreements are listed, not adjudicated (docs/EVAL.md).
+- Baselines: v1 SQL-only agent (v1 code, same data in DuckDB, no permissions), and the copilot with SQL off.
 
 ## 5. Non-goals
 Terraform, Okta/SCIM, multiple connectors, an Onyx PR, real pilot users (the design's pilot is
