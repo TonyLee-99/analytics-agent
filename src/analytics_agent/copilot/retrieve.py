@@ -35,6 +35,7 @@ class Hit:
     score: float
     bm25_rank: int | None = None
     dense_rank: int | None = None
+    validated_version: int | None = None  # the source version the recheck validated (None: recheck off)
 
 
 @dataclass
@@ -114,14 +115,20 @@ class Retriever:
     def live_allows(self, user_id: str, doc_id: str, chunk: Chunk | None = None) -> tuple[bool, str]:
         """Authoritative check against the live source and live directory. With a chunk, its text must also
         still be the live document's text at that span (the lagged index may hold an older version)."""
-        acl = self.source.live_acl(doc_id)
-        if acl is None:
-            return False, "deleted_at_source"
-        if not (acl & self.directory.state.principals(user_id)):
-            return False, "acl_denies_live"
-        if chunk is not None and (self.source.live_text(doc_id) or "")[chunk.start:chunk.end] != chunk.text:
-            return False, "stale_text"
-        return True, "ok"
+        ok, why, _ = self.live_check(user_id, doc_id, chunk)
+        return ok, why
+
+    def live_check(self, user_id: str, doc_id: str, chunk: Chunk | None = None) -> tuple[bool, str, int | None]:
+        """live_allows plus the version it validated. ACL, text and version come from one Doc object (the
+        source swaps whole objects on every change), so they cannot belong to two different versions."""
+        d = self.source.docs.get(doc_id)
+        if d is None:
+            return False, "deleted_at_source", None
+        if not (d.acl & self.directory.state.principals(user_id)):
+            return False, "acl_denies_live", d.version
+        if chunk is not None and (d.text or "")[chunk.start:chunk.end] != chunk.text:
+            return False, "stale_text", d.version
+        return True, "ok", d.version
 
     def search(self, user_id: str, query: str, k: int = 6) -> Retrieval:
         principals = self.index.principals(user_id)  # the index's (possibly stale) view
@@ -156,12 +163,13 @@ class Retriever:
         hits: list[Hit] = []
         for i in ranked:
             c = self.index.chunks[allowed[i]]
+            ver = None
             if self.recheck:
-                ok, why = self.live_allows(user_id, c.doc_id, c)
+                ok, why, ver = self.live_check(user_id, c.doc_id, c)
                 if not ok:
                     out.dropped_by_recheck.append({"chunk_id": c.chunk_id, "doc_id": c.doc_id, "reason": why})
                     continue
-            hits.append(Hit(c, float(fused[i]), bm_rank.get(i), de_rank.get(i)))
+            hits.append(Hit(c, float(fused[i]), bm_rank.get(i), de_rank.get(i), ver))
             if len(hits) >= k:
                 break
         out.hits = hits

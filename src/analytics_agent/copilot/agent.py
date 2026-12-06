@@ -107,7 +107,7 @@ class AgentCopilot(Copilot):
                     n = str(len(tag_map) + 1)
                     tag_map[n] = {"tag": f"S{n}", "doc_id": c.doc_id, "chunk_id": c.chunk_id, "title": c.title,
                                   "url": c.url, "start": c.start, "end": c.end, "doc_version": c.doc_version}
-                    ans.doc_deps[c.doc_id] = self.dep.source.live_version(c.doc_id) or c.doc_version
+                    ans.doc_deps[c.doc_id] = h.validated_version or c.doc_version
                 parts.append(f"[S{n}] {fence(c.title)} ({c.url})\n{fence(c.text)}")
             return "\n\n".join(parts) if parts else "No documents this user can read match that query."
         if tool in ("query_metrics", "run_sql"):

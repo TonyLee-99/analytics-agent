@@ -456,8 +456,8 @@ class Copilot:
                 tag_map[str(i)] = {"tag": f"S{i}", "doc_id": c.doc_id, "chunk_id": c.chunk_id, "title": c.title,
                                    "url": c.url, "start": c.start, "end": c.end, "doc_version": c.doc_version}
                 parts.append(f"[S{i}] {fence(c.title)} ({c.url})\n{fence(c.text)}")
-                # depend on the live version that passed the recheck (an ACL change bumps it without new text)
-                ans.doc_deps[c.doc_id] = self.dep.source.live_version(c.doc_id) or c.doc_version
+                # depend on the version the recheck validated (an ACL change bumps it without new text)
+                ans.doc_deps[c.doc_id] = h.validated_version or c.doc_version
             sources_block = "\n\n".join(parts) if parts else "(none)"
 
         # ---------------- answer

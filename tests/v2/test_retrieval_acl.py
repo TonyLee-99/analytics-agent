@@ -105,3 +105,30 @@ def test_delivery_discards_when_a_document_changes_during_the_answer(tmp_path):
     cp.llm.complete = edit_during_answer
     a = cp.ask("maria", "how are potholes fixed?")
     assert a.status == "denied" and a.trace["delivery_check"].startswith("doc_changed")
+
+
+def test_update_right_after_retrieval_is_caught_at_delivery(tmp_path):
+    """Reviewed bug (round 2): the dependency was stamped with the source's version at recording time, not the
+    one the recheck validated, so an update landing in between was delivered with delivery_check ok."""
+    from .helpers import mock_llm, small_copilot
+
+    for arm in ("pipeline", "agent"):
+        d = tmp_path / arm
+        d.mkdir()
+        if arm == "pipeline":
+            cp = small_copilot(d, llm=mock_llm())
+        else:
+            from .test_agent import agent, answer, scripted, search
+            cp = agent(d, scripted(search("pothole"), answer("Potholes are patched by CDOT crews [S1].")))
+        inner = cp.dep.retriever.search
+
+        def search_then_update(user_id, query, k=6, _inner=inner, _cp=cp):
+            res = _inner(user_id, query, k=k)
+            for h in res.hits:  # a new version lands after validation, before the version is recorded
+                doc = _cp.dep.source.docs[h.chunk.doc_id]
+                _cp.dep.source.upsert(doc.doc_id, doc.title, doc.url, doc.text + " Revised.", doc.acl)
+            return res
+        cp.dep.retriever.search = search_then_update
+        a = cp.ask("maria", "how are potholes fixed?")
+        assert a.status == "denied", arm
+        assert a.trace["delivery_check"].startswith("doc_changed"), arm
