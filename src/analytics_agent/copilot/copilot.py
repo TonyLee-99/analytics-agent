@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import inspect
 import json
+import logging
 import os
 import re
 import threading
@@ -32,6 +33,8 @@ from analytics_agent.copilot.sqlguard import check_sql
 from analytics_agent.llm.deadline import Deadline
 from analytics_agent.semantic.compiler import SemanticError, compile_query, load_layer
 from analytics_agent.tracing import Trace
+
+_log = logging.getLogger(__name__)
 
 LAYER_PATH = ROOT / "src" / "analytics_agent" / "semantic" / "chicago311.yaml"
 TRACE_PATH = ROOT / "traces" / "copilot.jsonl"
@@ -327,6 +330,23 @@ class Copilot:
         d.check(f"using the {step} output")
         return r
 
+    # checked in order: SLA SQL also subtracts created_at from closed_at, so it must win over time to close
+    _FAMILY_TOPICS = {
+        "sla_attainment": (r"\bsla\b|within (?:the |their |its )?(?:[\w' ]{0,20})?(?:target|benchmark|sla)|on[- ]time|"
+                           r"attainment", r"\bsla\b|benchmark_days"),
+        "time_to_close": (r"time to (?:close|complete|resolve)|days to (?:close|complete|resolve)|close time|"
+                          r"closing time|resolution time|how (?:long|fast|quickly)\b.*\b(?:close|closed|resolve|"
+                          r"resolved|complete|completed|fixed)", r"closed_at\s*-\s*\w*\.?created_at|days_to_close"),
+    }
+
+    def _family_topic(self, question: str, sql_text: str) -> str | None:
+        q, sq = question.lower(), sql_text.lower()
+        for fam, (q_rx, sql_rx) in self._FAMILY_TOPICS.items():
+            if any(m.get("family") == fam for m in self.layer.metrics.values()) and (
+                    re.search(q_rx, q) or re.search(sql_rx, sq)):
+                return fam
+        return None
+
     def resolve_conflicts(self, question: str, metrics: list[str]) -> tuple[list[str], str | None]:
         """Pick the governed variant the question names; ask when a family is ambiguous."""
         q = question.lower()
@@ -556,6 +576,17 @@ class Copilot:
         if sql_text is None and plan.get("raw_sql"):
             if raw_sql_departments(plan["raw_sql"]) - live_depts:
                 return None  # names a department the asker cannot see (notice added above)
+            # raw SQL must not route around a governed definition: if the question or the SQL is about a
+            # metric family, the same deterministic rule applies (ask unless the question names one variant)
+            fam = self._family_topic(question, plan["raw_sql"])
+            if fam:
+                variants = [n for n, m in self.layer.metrics.items() if m.get("family") == fam]
+                chosen, clar = self.resolve_conflicts(question, variants[:1])
+                trace.attrs["raw_sql_family"] = {"family": fam, "named_variant": chosen[0] if chosen else None}
+                if clar:  # the question does not say which definition: ask, as on the governed path
+                    ans.status, ans.text = "clarify", clar
+                    trace.attrs["clarify_reason"] = "metric_definition_conflict"
+                    return None
             sql_text = plan["raw_sql"]
             trace.attrs["raw_sql"] = True
         if not sql_text:
@@ -651,12 +682,16 @@ class Copilot:
         trace.attrs["latency_s"] = round(time.perf_counter() - t0, 3)
         ans.trace_id = trace.trace_id
         ans.trace = trace.to_dict()
-        if self.trace_path is not None:
-            trace.write(self.trace_path)
-        if os.environ.get("AA_OTEL_JSONL"):
-            from analytics_agent.copilot.otel import export
+        try:  # a full disk or a broken exporter must not turn a delivered answer into an exception
+            if self.trace_path is not None:
+                trace.write(self.trace_path)
+            if os.environ.get("AA_OTEL_JSONL"):
+                from analytics_agent.copilot.otel import export
 
-            export(ans.trace, Path(os.environ["AA_OTEL_JSONL"]))
+                export(ans.trace, Path(os.environ["AA_OTEL_JSONL"]))
+        except OSError as e:
+            _log.error("trace write failed for %s: %s", trace.trace_id, e)
+            ans.trace["trace_write_error"] = type(e).__name__
         st = self.dep.directory.state
         user = trace.attrs.get("user")
         if store and self.cache is not None and ans.status == "answered" and user in st.users \

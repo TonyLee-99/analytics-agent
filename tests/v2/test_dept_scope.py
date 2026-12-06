@@ -132,3 +132,30 @@ def test_rls_zero_on_real_postgres_comes_with_the_scope_notice(tmp_path, pg):
     cp.dep.warehouse = Warehouse(dsn=pg["gateway"])
     a = cp.ask("maria", "How many building violation requests were there in total?")
     assert a.rows == [[0]] and any("does not show that they had none" in n for n in a.notices)
+
+
+# Reviewed bug (round 2): raw SQL skipped the metric-family check, so an ambiguous "median time to close"
+# was answered with whatever definition the model wrote, with no clarification.
+AVG_CLOSE = ("SELECT avg(EXTRACT(EPOCH FROM (closed_at - created_at)) / 86400) AS days "
+             "FROM wh.service_request WHERE dept_code = 'CDOT'")
+
+
+def test_raw_sql_on_an_ambiguous_governed_metric_asks(tmp_path):
+    cp, a = _raw(tmp_path, AVG_CLOSE)
+    a = cp.ask("maria", "What is the median time to close for CDOT requests?")
+    assert a.status == "clarify" and cp.dep.warehouse.calls == []
+
+
+def test_raw_sql_with_the_definition_named_runs(tmp_path):
+    cp, _ = _raw(tmp_path, AVG_CLOSE)
+    a = cp.ask("maria", "What is the median time to close for CDOT requests, completed requests only?")
+    assert a.status == "answered" and len(cp.dep.warehouse.calls) == 1
+    assert a.trace["raw_sql_family"] == {"family": "time_to_close", "named_variant": "median_days_to_close_completed"}
+
+
+def test_agent_run_sql_on_an_ambiguous_metric_asks(tmp_path):
+    from .test_agent import agent, answer, scripted
+
+    cp = agent(tmp_path, scripted({"tool": "run_sql", "args": {"sql": AVG_CLOSE}}, answer("x")))
+    a = cp.ask("maria", "What is the median time to close?")
+    assert a.status == "clarify" and cp.dep.warehouse.calls == []

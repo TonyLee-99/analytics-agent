@@ -117,3 +117,17 @@ def test_guard_rejection_is_not_cached(tmp_path):
     cp = small_copilot(tmp_path, llm=MockLLM(responder))
     cp.ask("maria", "delete")
     assert not cp.ask("maria", "delete").cached
+
+
+def test_trace_write_failure_does_not_raise(tmp_path, monkeypatch):
+    """Reviewed bug (round 2): ask() 'never raises', but an OSError writing the trace escaped from _finish."""
+    from analytics_agent.tracing import Trace
+
+    def full(self, path):
+        raise OSError("No space left on device")
+    monkeypatch.setattr(Trace, "write", full)
+    cp = small_copilot(tmp_path)
+    a = cp.ask("maria", "how are potholes fixed?")
+    assert a.status == "answered" and a.trace["trace_write_error"] == "OSError"
+    b = small_copilot(tmp_path, llm=Boom()).ask("maria", "how are potholes fixed?")
+    assert b.status == "error"
