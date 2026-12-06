@@ -125,12 +125,15 @@ NOT_FOUND = "I could not find that in the documents or data you can access."
 UNGROUNDED = "I could not produce an answer grounded in the documents you can access."
 REFUSAL_RE = re.compile(r"could not find|couldn't find|can't find|cannot find|could not produce|do not have access|"
                         r"don't have access|not able to (?:find|answer)|unable to (?:find|answer)", re.I)
-_DELIM_RE = re.compile(r"<\s*/?\s*(?:documents|warehouse_results)\s*>", re.I)
+_DELIM_RE = re.compile(r"<\s*/?\s*(?:documents|warehouse_results|tool_result)\b[^>]*>", re.I)
+_STEP_RE = re.compile(r"^(\s*)(Step\s+\d+\s+(?:call|of)\b)", re.I | re.M)  # agent transcript turn markers
 
 
 def fence(text: str) -> str:
-    """Untrusted text (documents, the question) cannot open or close a prompt section."""
-    return _DELIM_RE.sub(lambda m: m.group(0).replace("<", "‹").replace(">", "›"), text or "")
+    """Untrusted text (documents, rows, the question) cannot open or close a prompt section or start a fake
+    agent turn. A no-op on text without such markers, so ordinary prompts are byte-identical."""
+    out = _DELIM_RE.sub(lambda m: m.group(0).replace("<", "‹").replace(">", "›"), text or "")
+    return _STEP_RE.sub(lambda m: f"{m.group(1)}(quoted) {m.group(2)}", out)
 
 
 def scrub_internal(text: str) -> tuple[str, list[str]]:
@@ -488,7 +491,7 @@ class Copilot:
     def _plan(self, trace: Trace, user: dict, question: str, live_depts: frozenset[str]) -> dict:
         prompt = P.PLAN_PROMPT.format(window_start=WINDOW_START, window_end=DATA_END, catalog=self._catalog(),
                                       user_name=user["name"], user_title=user["title"],
-                                      user_depts=", ".join(sorted(live_depts)) or "none", question=question)
+                                      user_depts=", ".join(sorted(live_depts)) or "none", question=fence(question))
         r = self._llm(trace, "plan", P.PLAN_SYSTEM, prompt)
         plan = parse_json(r.text) or {}
         trace.attrs["plan"] = plan
@@ -589,7 +592,8 @@ class Copilot:
         defs = "\n".join(f"- {m}: {self.layer.metrics[m]['label']}. {self.layer.metrics[m]['description']}"
                          for m in ans.metrics_used)
         shown = ans.rows[:40]
-        table = " | ".join(ans.columns) + "\n" + "\n".join(" | ".join(str(v) for v in r) for r in shown)
+        table = " | ".join(fence(str(c)) for c in ans.columns) + "\n" + "\n".join(
+            " | ".join(fence(str(v)) for v in r) for r in shown)
         more = f"\n({len(ans.rows) - len(shown)} more rows not shown)" if len(ans.rows) > len(shown) else ""
         scope = ", ".join(sorted(live_depts)) if live_depts != ALL_DEPTS else "all departments"
         qdesc = json.dumps({k: ans.metric_query.get(k) for k in ("dimensions", "time_grain", "time_range", "filters")
