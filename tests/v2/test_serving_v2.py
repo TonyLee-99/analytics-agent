@@ -17,6 +17,7 @@ from .helpers import small_copilot
 @pytest.fixture()
 def client(tmp_path, monkeypatch):
     monkeypatch.setenv("AA_PROXY_SECRET", "s3cret")
+    monkeypatch.setattr(v2, "_seen", {})  # replay memory is per process; tests sign identical requests
     v2.set_copilot(small_copilot(tmp_path))
     yield TestClient(app)
     v2.set_copilot(None)
