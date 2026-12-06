@@ -183,7 +183,7 @@ class Copilot:
 
     # ------------------------------------------------------------ helpers
     def _catalog(self) -> str:
-        lines = [self.layer.catalog_text().replace("(purchase timestamp)", "(created_at)")]
+        lines = [self.layer.catalog_text()]
         types = json.loads((ROOT / "config" / "sr_types.json").read_text())
         lines.append("sr_type VALUES (exact spelling, owner dept): " + "; ".join(
             f"{t['sr_type']} ({t['dept_code']})" for t in types))

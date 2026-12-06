@@ -13,6 +13,7 @@
 
 version: 1
 owner: 311 analytics (Simulated)
+time_label: created_at  # shown to the planner in the TIME line of the catalog
 
 models:
   requests:

@@ -79,8 +79,9 @@ class SemanticLayer:
         lines.append("DIMENSIONS:")
         for name, d in self.dimensions.items():
             lines.append(f"- {name}: {d['description']}")
+        time_label = self.spec.get("time_label", "purchase timestamp")
         lines.append("TIME: time_grain in {day, week, month, quarter, year} buckets the metric's time column "
-                     "(purchase timestamp) into a column named `period`; time_range filters it (end exclusive).")
+                     f"({time_label}) into a column named `period`; time_range filters it (end exclusive).")
         return "\n".join(lines)
 
 
