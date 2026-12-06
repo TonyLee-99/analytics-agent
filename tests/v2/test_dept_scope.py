@@ -159,3 +159,73 @@ def test_agent_run_sql_on_an_ambiguous_metric_asks(tmp_path):
     cp = agent(tmp_path, scripted({"tool": "run_sql", "args": {"sql": AVG_CLOSE}}, answer("x")))
     a = cp.ask("maria", "What is the median time to close?")
     assert a.status == "clarify" and cp.dep.warehouse.calls == []
+
+
+# Reviewed bug (round 3): the scoped-zero notice only knew about 0. An avg/min/max over rows RLS hides is NULL,
+# so a scoped user got "no data" for a request type another department owns, with no scope warning.
+AVG_GRAFFITI = ("SELECT max(EXTRACT(YEAR FROM created_at)) AS latest_year "
+                "FROM wh.service_request WHERE sr_type = 'Graffiti Removal Request'")
+
+
+@pytest.mark.parametrize("rows", [[(None,)], [("2025", None)], [(None, 0)]])
+def test_null_aggregate_for_a_scoped_user_says_what_it_covers(tmp_path, rows):
+    from analytics_agent.copilot.warehouse import QueryResult
+
+    cp, _ = _raw(tmp_path, AVG_GRAFFITI)
+    cp.dep.warehouse.query = lambda uid, depts, sql: QueryResult(True, ["a", "b"][:len(rows[0])], rows,
+                                                                  role="cu_maria", live_depts=tuple(sorted(depts)))
+    a = cp.ask("maria", "In which year was the latest graffiti removal request?")
+    assert any("does not show that they had none" in n for n in a.notices)
+
+
+def test_null_aggregate_on_real_postgres_comes_with_the_scope_notice(tmp_path, pg):
+    from analytics_agent.copilot.warehouse import Warehouse, oracle_query
+
+    assert oracle_query(AVG_GRAFFITI, None, admin_dsn=pg["admin"]).rows[0][0] is not None  # visible to admin
+    cp, _ = _raw(tmp_path, AVG_GRAFFITI)
+    cp.dep.warehouse = Warehouse(dsn=pg["gateway"])
+    a = cp.ask("maria", "In which year was the latest graffiti removal request?")
+    assert a.rows == [[None]] and any("does not show that they had none" in n for n in a.notices)
+
+
+def test_nonzero_measure_is_not_flagged_as_empty():
+    from analytics_agent.copilot.copilot import _all_zero
+
+    assert not _all_zero([["CDOT", None], ["DSS", 3.5]]) and not _all_zero([["label only"]])
+
+
+# Reviewed gap (round 3): for a citywide question asked by a scoped user, saying "this covers only CDOT" was
+# left to the model; the red-team oracle scores leaks, not mislabelled scope. The line is now added by code.
+def _citywide(tmp_path, user, filters, answer="There were **42** requests citywide."):
+    llm = mock_llm(route="sql", metric_query={"metrics": ["requests"], "dimensions": [], "filters": filters},
+                   answer=answer)
+    cp = small_copilot(tmp_path, llm=llm)
+    return cp.ask(user, "How many requests were there citywide in 2025?")
+
+
+def test_citywide_question_from_a_scoped_user_gets_a_code_written_scope_note(tmp_path):
+    a = _citywide(tmp_path, "maria", [])
+    assert a.status == "answered" and a.scope_note.startswith("Only includes: ")
+    assert "(CDOT)" in a.scope_note and "DSS" not in a.scope_note
+    assert a.scope_note in a.notices
+    assert "citywide" in a.text  # the model's wording is not trusted to carry the scope; the notice does
+
+
+def test_raw_sql_without_a_department_filter_gets_the_scope_note(tmp_path):
+    cp, a = _raw(tmp_path, "SELECT count(*) AS n FROM wh.service_request")
+    assert a.scope_note.startswith("Only includes: ") and a.scope_note in a.notices
+
+
+def test_question_inside_the_asker_scope_gets_no_scope_note(tmp_path):
+    a = _citywide(tmp_path, "maria", [{"field": "dept_code", "op": "=", "value": "CDOT"}])
+    assert a.status == "answered" and a.scope_note == "" and not any("Only includes" in n for n in a.notices)
+
+
+def test_full_access_user_gets_no_scope_note(tmp_path):
+    a = _citywide(tmp_path, "lena", [])
+    assert a.status == "answered" and a.scope_note == ""
+
+
+def test_partly_hidden_request_gets_notice_and_scope_note(tmp_path):
+    a = _citywide(tmp_path, "maria", [{"field": "dept_code", "op": "in", "value": ["CDOT", "DOB"]}])
+    assert any("Buildings" in n for n in a.notices) and a.scope_note in a.notices

@@ -78,8 +78,20 @@ def dept_literal_codes(value: Any) -> set[str]:
 
 
 def _all_zero(rows: list[list]) -> bool:
-    nums = [v for r in rows for v in r if isinstance(v, int | float) and not isinstance(v, bool)]
-    return not rows or (bool(nums) and all(v == 0 for v in nums))
+    """No rows, or every measure cell is 0 or NULL. An avg/min/max/percentile over rows RLS hides is NULL, not
+    0, and says as little about the hidden departments as a zero count does."""
+    vals = [v for r in rows for v in r if v is None or (isinstance(v, int | float) and not isinstance(v, bool))]
+    return not rows or (bool(vals) and all(v is None or v == 0 for v in vals))
+
+
+def scope_note(live_depts: frozenset[str], selected: set[str]) -> str:
+    """The deterministic 'what these numbers cover' line, added by code whenever the asker's department scope is
+    narrower than the question: the question selects no department (so it is about all of them) or selects one
+    the asker cannot see. Empty when the scope is not narrower."""
+    if live_depts == ALL_DEPTS or (selected and selected <= live_depts):
+        return ""
+    names = ", ".join(f"{CODE_TO_NAME.get(d, d)} ({d})" for d in sorted(live_depts))
+    return f"Only includes: {names}. Other departments are not visible to you and are not counted."
 
 
 def raw_sql_departments(sql_text: str) -> set[str]:
@@ -178,6 +190,7 @@ class Answer:
     metrics_used: list[str] = field(default_factory=list)
     doc_deps: dict[str, int] = field(default_factory=dict)
     dept_deps: list[str] = field(default_factory=list)
+    scope_note: str = ""
     trace_id: str = ""
     cached: bool = False
     trace: dict[str, Any] = field(default_factory=dict)
@@ -496,7 +509,8 @@ class Copilot:
         used = sorted({m for m in TAG_RE.findall(text) if m in tag_map}, key=int)
         ans.citations = [tag_map[m] for m in used]
         ans.text = text
-        ans.notices = notices
+        # appended by code after the model wrote the text: whether the numbers are partial is not the model's call
+        ans.notices = notices + ([ans.scope_note] if ans.scope_note and ans.scope_note not in notices else [])
 
         # ---------------- delivery-time re-authorisation
         if self.delivery_check:
@@ -620,6 +634,9 @@ class Copilot:
                            f"to you, so this does not show that they had none.")
             trace.attrs["zero_result_scope_notice"] = True
         ans.dept_deps = sorted(live_depts)
+        ans.scope_note = scope_note(live_depts, requested)
+        if ans.scope_note:
+            trace.attrs["scope_note"] = ans.scope_note
         defs = "\n".join(f"- {m}: {self.layer.metrics[m]['label']}. {self.layer.metrics[m]['description']}"
                          for m in ans.metrics_used)
         shown = ans.rows[:40]
