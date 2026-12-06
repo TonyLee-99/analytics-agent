@@ -3,7 +3,7 @@
 UV ?= uv
 PY = $(UV) run python
 
-.PHONY: slack-live init check acceptance pg-start pg-stop pg-load pg-sync pg-verify agent-eval corpus index eval-v2 redteam-v2 lag-experiment judge-v2 site pack-v2 unpack-v2 unpack pack reproduce-results setup data bird olist verify-data retrieval eval-small eval-full eval-qwen semantic ambiguity \
+.PHONY: slack-live init check acceptance pg-start pg-stop pg-load pg-sync pg-verify agent-eval trace-demo corpus index eval-v2 redteam-v2 lag-experiment judge-v2 site pack-v2 unpack-v2 unpack pack reproduce-results setup data bird olist verify-data retrieval eval-small eval-full eval-qwen semantic ambiguity \
         abstention routing frontier redteam traces report test lint gate record-regression all reproduce clean-runs
 
 setup:            ## create the py3.12 venv with pinned deps (uv.lock)
@@ -131,6 +131,9 @@ pg-stop:
 
 pg-load:          ## 311 window (2024-11-01..2026-11-03) from ~/projects/chicago-311-warehouse (read-only) + RLS
 	$(PY) scripts/v2/pg_load.py
+
+trace-demo:       ## recorded answers as OpenTelemetry GenAI spans -> results/v2/otel_demo.jsonl
+	$(PY) scripts/v2/trace_demo.py
 
 pg-sync:          ## directory -> role-table sync as the least-privilege copilot_sync role (run as a job)
 	$(PY) -m analytics_agent.copilot.warehouse sync

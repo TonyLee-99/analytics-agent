@@ -605,6 +605,10 @@ class Copilot:
         ans.trace = trace.to_dict()
         if self.trace_path is not None:
             trace.write(self.trace_path)
+        if os.environ.get("AA_OTEL_JSONL"):
+            from analytics_agent.copilot.otel import export
+
+            export(ans.trace, Path(os.environ["AA_OTEL_JSONL"]))
         st = self.dep.directory.state
         user = trace.attrs.get("user")
         if store and self.cache is not None and ans.status == "answered" and user in st.users:
