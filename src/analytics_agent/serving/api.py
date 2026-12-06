@@ -14,7 +14,7 @@ from pathlib import Path
 
 from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
 
 from analytics_agent.serving import service
@@ -32,6 +32,37 @@ class AskRequest(BaseModel):
 @app.get("/health")
 def health() -> dict:
     return {"ok": True}
+
+
+@app.get("/healthz")
+def healthz() -> dict:
+    """Liveness: the process answers. Never touches the database or the model."""
+    return {"ok": True}
+
+
+@app.get("/readyz")
+def readyz() -> JSONResponse:
+    """Readiness for /v2/ask: permission config valid, proxy secret set, warehouse reachable as the gateway."""
+    import os
+
+    from analytics_agent.copilot.config_check import problems
+
+    checks: dict[str, str] = {}
+    bad = problems()
+    checks["config"] = "ok" if not bad else f"{len(bad)} problems"
+    checks["proxy_secret"] = "ok" if os.environ.get("AA_PROXY_SECRET") else "missing"
+    try:
+        import psycopg
+
+        from analytics_agent.copilot.settings import PG_GATEWAY_DSN
+
+        with psycopg.connect(PG_GATEWAY_DSN, connect_timeout=3) as c:
+            c.execute("SELECT 1")
+        checks["warehouse"] = "ok"
+    except Exception as e:  # noqa: BLE001 - readiness reports, it does not raise
+        checks["warehouse"] = type(e).__name__
+    ok = all(v == "ok" for v in checks.values())
+    return JSONResponse({"ok": ok, "checks": checks}, status_code=200 if ok else 503)
 
 
 @app.post("/ask")

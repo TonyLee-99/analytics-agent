@@ -320,6 +320,9 @@ def main() -> None:  # pragma: no cover - needs the owner's Slack app tokens
     if not bot_token.startswith("xoxb-") or not app_token.startswith("xapp-"):
         raise SystemExit("need SLACK_BOT_TOKEN (xoxb-...) and SLACK_APP_TOKEN (xapp-..., connections:write); "
                          "`make slack-live` reads them from the keychain")
+    from analytics_agent.copilot.config_check import validate
+
+    validate()  # refuse to serve on a broken permission config
     client = WebClient(token=bot_token)
     team = client.auth_test()["team_id"]
     # role-table sync is a separate job (`make pg-sync`, copilot_sync role); serving holds only the gateway DSN

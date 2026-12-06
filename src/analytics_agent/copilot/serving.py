@@ -31,7 +31,10 @@ def get_copilot():
     global _copilot
     with _lock:
         if _copilot is None:
+            from analytics_agent.copilot.config_check import validate
             from analytics_agent.copilot.copilot import Copilot, build_deployment
+
+            validate()  # refuse to serve on a broken permission config
 
             # role-table sync is a separate job (`make pg-sync`, copilot_sync role); serving holds only the gateway DSN
             dep = build_deployment(wh_sync=False)
