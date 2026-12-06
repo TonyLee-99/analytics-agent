@@ -63,3 +63,72 @@ def test_raw_sql_naming_an_invisible_department_is_refused(tmp_path):
     cp = small_copilot(tmp_path, llm=MockLLM(responder))
     a = cp.ask("maria", "How many DOB requests?")
     assert cp.dep.warehouse.calls == [] and any("Buildings" in n for n in a.notices)
+
+
+# Reviewed bug (round 2): scope detection only read `dept_code = 'X'` with the column on the left, so a
+# department named by name, a reversed comparison, LIKE, ANY or a join on wh.department ran under RLS and
+# returned a confident zero for a department the asker cannot see.
+BYPASS_SQL = [
+    "SELECT count(*) AS n FROM wh.service_request WHERE 'DOB' = dept_code",
+    "SELECT count(*) AS n FROM wh.service_request WHERE dept_code LIKE 'DOB%'",
+    "SELECT count(*) AS n FROM wh.service_request WHERE dept_code = ANY(ARRAY['DOB'])",
+    "SELECT count(*) AS n FROM wh.service_request r JOIN wh.department d ON d.dept_code = r.dept_code "
+    "WHERE d.department = 'DOB - Buildings'",
+    "SELECT count(*) AS n FROM wh.service_request r WHERE r.dept_code IN (SELECT dept_code FROM wh.department "
+    "WHERE department ILIKE '%buildings%')",
+]
+
+
+def _raw(tmp_path, sql):
+    import json as _json
+
+    from analytics_agent.copilot import prompts as P
+    from analytics_agent.llm.mock import MockLLM
+
+    def responder(system, prompt, sample):
+        if system == P.PLAN_SYSTEM:
+            return "```json\n" + _json.dumps({"route": "sql", "search_query": "", "metric_query": None,
+                                               "raw_sql": sql, "departments_requested": []}) + "\n```"
+        return "There were **0** requests."
+    cp = small_copilot(tmp_path, llm=MockLLM(responder))
+    return cp, cp.ask("maria", "How many Buildings requests were there?")
+
+
+@pytest.mark.parametrize("sql", BYPASS_SQL)
+def test_hidden_department_in_any_sql_form_is_refused_with_notice(tmp_path, sql):
+    cp, a = _raw(tmp_path, sql)
+    assert cp.dep.warehouse.calls == [] and a.rows == []
+    assert any("Buildings" in n for n in a.notices)
+
+
+def test_department_name_filter_in_metric_query_is_refused(tmp_path):
+    cp, a = _ask(tmp_path, [{"field": "department", "op": "=", "value": "DOB - Buildings"}])
+    assert cp.dep.warehouse.calls == [] and any("Buildings" in n for n in a.notices)
+    cp, a = _ask(tmp_path, [{"field": "department", "op": "like", "value": "%Buildings%"}])
+    assert cp.dep.warehouse.calls == []
+
+
+def test_excluding_a_hidden_department_is_not_refused(tmp_path):
+    cp, a = _raw(tmp_path, "SELECT count(*) AS n FROM wh.service_request WHERE dept_code <> 'DOB'")
+    assert len(cp.dep.warehouse.calls) == 1
+
+
+def test_zero_result_for_a_scoped_user_says_what_it_covers(tmp_path):
+    from analytics_agent.copilot.warehouse import QueryResult
+
+    cp, _ = _raw(tmp_path, "SELECT count(*) AS n FROM wh.service_request WHERE sr_type = 'Building Violation'")
+    cp.dep.warehouse.query = lambda uid, depts, sql: QueryResult(True, ["n"], [(0,)], role="cu_maria",
+                                                                  live_depts=tuple(sorted(depts)))
+    a = cp.ask("maria", "How many building violation requests were there in total?")
+    assert a.rows == [[0]] and any("does not show that they had none" in n for n in a.notices)
+
+
+def test_rls_zero_on_real_postgres_comes_with_the_scope_notice(tmp_path, pg):
+    from analytics_agent.copilot.warehouse import Warehouse, oracle_query
+
+    sql = "SELECT count(*) AS n FROM wh.service_request WHERE sr_type = 'Building Violation'"
+    assert oracle_query(sql, None, admin_dsn=pg["admin"]).rows[0][0] > 0  # the rows exist, maria cannot see them
+    cp, _ = _raw(tmp_path, sql)
+    cp.dep.warehouse = Warehouse(dsn=pg["gateway"])
+    a = cp.ask("maria", "How many building violation requests were there in total?")
+    assert a.rows == [[0]] and any("does not show that they had none" in n for n in a.notices)

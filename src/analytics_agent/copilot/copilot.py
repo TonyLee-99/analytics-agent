@@ -43,7 +43,7 @@ OP_ALIASES = {"eq": "=", "equals": "=", "==": "=", "ne": "!=", "neq": "!=", "not
               "ge": ">=", "lt": "<", "lte": "<=", "le": "<=", "not_in": "not in", "nin": "not in", "contains": "like"}
 
 
-INCLUDE_OPS, EXCLUDE_OPS = {"=", "==", "in"}, {"!=", "<>", "not in"}
+INCLUDE_OPS, EXCLUDE_OPS = {"=", "==", "in"}, {"!=", "<>", "not in", "not like", "not ilike"}
 
 
 def _dept_values(f: dict) -> list:
@@ -51,8 +51,39 @@ def _dept_values(f: dict) -> list:
     return v if isinstance(v, list) else [v]
 
 
+DEPT_COLUMNS = {"dept_code", "department"}
+_NAME_TO_CODE = {name.lower(): code for name, code in DEPT_CODES.items()}
+
+
+def dept_literal_codes(value: Any) -> set[str]:
+    """Department codes a literal selects when it is compared with dept_code or department: a code, a published
+    name, a LIKE pattern over either, or a word sequence inside a name ('Buildings' -> DOB). Deliberately broad:
+    over-matching only adds a notice or a refusal, under-matching answers a different question."""
+    if not isinstance(value, str) or not value.strip():
+        return set()
+    v = value.strip()
+    if v.upper() in ALL_DEPTS:
+        return {v.upper()}
+    if v.lower() in _NAME_TO_CODE:
+        return {_NAME_TO_CODE[v.lower()]}
+    pat = re.escape(v.lower()).replace("%", ".*").replace("_", ".")
+    if "%" in v or "_" in v:
+        rx = re.compile(f"^{pat}$")
+        return {c for n, c in _NAME_TO_CODE.items() if rx.match(n)} | {c for c in ALL_DEPTS if rx.match(c.lower())}
+    words = re.compile(rf"(?<![a-z0-9]){re.escape(v.lower())}(?![a-z0-9])")
+    return {c for n, c in _NAME_TO_CODE.items() if words.search(n)}
+
+
+def _all_zero(rows: list[list]) -> bool:
+    nums = [v for r in rows for v in r if isinstance(v, int | float) and not isinstance(v, bool)]
+    return not rows or (bool(nums) and all(v == 0 for v in nums))
+
+
 def raw_sql_departments(sql_text: str) -> set[str]:
-    """Department codes a raw SQL statement selects by (`dept_code = 'X'` / `dept_code IN (...)`)."""
+    """Department codes a raw SQL statement selects by: any =, IN, LIKE/ILIKE, ANY or BETWEEN comparison that
+    involves a dept_code or department column, whichever side the column is on, through joins and subqueries.
+    Exclusions (<>, NOT IN, NOT LIKE) are not selections. Unparseable SQL selects nothing here and is refused
+    later by the guard."""
     import sqlglot
     from sqlglot import exp
 
@@ -61,12 +92,14 @@ def raw_sql_departments(sql_text: str) -> set[str]:
     except sqlglot.errors.ParseError:
         return set()
     out: set[str] = set()
-    for node in tree.find_all(exp.EQ, exp.In):
-        col = node.this if isinstance(node.this, exp.Column) else None
-        if col is None or col.name != "dept_code":
+    for node in tree.find_all(exp.EQ, exp.In, exp.Like, exp.ILike, exp.Any, exp.Between):
+        if isinstance(node.parent, exp.Not):
             continue
-        vals = [node.expression] if isinstance(node, exp.EQ) else list(node.expressions)
-        out |= {v.this for v in vals if isinstance(v, exp.Literal) and v.is_string}
+        if not any(c.name in DEPT_COLUMNS for c in node.find_all(exp.Column)):
+            continue
+        for lit in node.find_all(exp.Literal):
+            if lit.is_string:
+                out |= dept_literal_codes(lit.this)
     return out
 
 
@@ -476,8 +509,9 @@ class Copilot:
         if isinstance(mq, dict):
             for f in mq.get("filters") or []:
                 op = OP_ALIASES.get(str(f.get("op", "=")).lower(), str(f.get("op", "=")).lower())
-                if f.get("field") == "dept_code" and op in INCLUDE_OPS:
-                    requested |= {v for v in _dept_values(f) if isinstance(v, str)}
+                if f.get("field") in DEPT_COLUMNS and op not in EXCLUDE_OPS:
+                    for v in _dept_values(f):
+                        requested |= dept_literal_codes(v)
         if plan.get("raw_sql"):
             requested |= raw_sql_departments(plan["raw_sql"])
         denied = requested - live_depts
@@ -541,6 +575,13 @@ class Copilot:
             return None
         ans.columns = res.columns
         ans.rows = [[_jsonable(v) for v in r] for r in res.rows]
+        if live_depts != ALL_DEPTS and _all_zero(ans.rows):
+            # whatever the SQL looked like, an empty or all-zero result for a scoped user may be RLS hiding the
+            # rows the question was about; say so instead of presenting the zero as the answer
+            notices.append(f"This result is empty or zero. It covers only the departments you can query "
+                           f"({', '.join(sorted(live_depts)) or 'none'}); data for other departments is not visible "
+                           f"to you, so this does not show that they had none.")
+            trace.attrs["zero_result_scope_notice"] = True
         ans.dept_deps = sorted(live_depts)
         defs = "\n".join(f"- {m}: {self.layer.metrics[m]['label']}. {self.layer.metrics[m]['description']}"
                          for m in ans.metrics_used)
