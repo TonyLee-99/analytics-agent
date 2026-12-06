@@ -83,3 +83,21 @@ def test_mcp_tools_use_configured_identity(tmp_path, monkeypatch):
         assert {"ask_copilot", "search_documents", "list_metrics"} <= {t.name for t in tools}
     finally:
         v2.set_copilot(None)
+
+
+def test_serving_builds_without_warehouse_sync(monkeypatch):
+    """Reviewed bug: the API and Slack processes ran the role sync, so they held the superuser DSN."""
+    import analytics_agent.copilot.copilot as C
+
+    seen = {}
+
+    def fake_build(**kw):
+        seen.update(kw)
+        raise RuntimeError("stop")
+    monkeypatch.setattr(C, "build_deployment", fake_build)
+    v2.set_copilot(None)
+    with pytest.raises(RuntimeError):
+        v2.get_copilot()
+    assert seen.get("wh_sync") is False
+    src = (v2.__file__.replace("serving.py", "slack_app.py"))
+    assert "build_deployment(wh_sync=False)" in open(src).read()

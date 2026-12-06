@@ -32,7 +32,8 @@ def get_copilot():
         if _copilot is None:
             from analytics_agent.copilot.copilot import Copilot, build_deployment
 
-            dep = build_deployment()
+            # role-table sync is a separate job (`make pg-sync`, copilot_sync role); serving holds only the gateway DSN
+            dep = build_deployment(wh_sync=False)
             dep.index.persist_purges = True
             _copilot = Copilot(dep, purge_llm_on_delete=True)
         return _copilot

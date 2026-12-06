@@ -21,6 +21,7 @@ TEST_DB = "copilot_test"
 ADMIN_DSN = f"{ADMIN_BASE} dbname={TEST_DB}"
 GATEWAY_DSN = os.environ.get("AA_PG_TEST_GATEWAY_DSN", ADMIN_BASE.replace("user=postgres", "user=copilot_gateway")
                              .replace("password=postgres", "") + f" dbname={TEST_DB}")
+SYNC_DSN = os.environ.get("AA_PG_TEST_SYNC_DSN", GATEWAY_DSN.replace("user=copilot_gateway", "user=copilot_sync"))
 
 
 def _pg_up() -> bool:
@@ -42,5 +43,5 @@ def pg():
     from analytics_agent.copilot.identity import Directory
     from analytics_agent.copilot.warehouse import sync_roles
 
-    sync_roles(Directory.from_config().state, ADMIN_DSN)
-    return {"admin": ADMIN_DSN, "gateway": GATEWAY_DSN}
+    sync_roles(Directory.from_config().state, SYNC_DSN)
+    return {"admin": ADMIN_DSN, "gateway": GATEWAY_DSN, "sync": SYNC_DSN}

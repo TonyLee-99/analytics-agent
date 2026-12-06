@@ -31,7 +31,11 @@ def test_gateway_has_no_privilege_of_its_own(env):
     assert all(inherit is False and set_ is True and admin is False
                for _, inherit, set_, admin in facts["gateway_memberships"])
     assert facts["rls"]["wh.service_request"] is True and facts["rls"]["acl.role_departments"] is True
-    assert {p[1] for p in facts["policies"]} == {"dept_read", "own_mapping"}  # no extra permissive policy
+    # no extra permissive policy; the sync job's write policy is on the mapping table only, for copilot_sync only
+    assert {p[1] for p in facts["policies"]} == {"dept_read", "own_mapping", "sync_writes"}
+    with psycopg.connect(env[2], autocommit=True) as c:
+        assert c.execute("SELECT tablename, roles::text FROM pg_policies WHERE policyname = 'sync_writes'"
+                         ).fetchall() == [("role_departments", "{copilot_sync}")]
     assert set(facts["user_relations"]) == set(facts["allowlist"]) | {"acl.role_departments"}
 
 
@@ -102,11 +106,11 @@ def test_synced_revocation_alone_also_denies(env, pg):
     d2 = Directory.from_config()
     d2.remove_member("dept-cdot", "maria")
     try:
-        sync_roles(d2.state, admin)
+        sync_roles(d2.state, pg["sync"])
         # even if the caller forged live departments, the synced mapping is now empty
         assert wh.query("maria", {"CDOT"}, PROBES[1]).rows == [(0,)]
     finally:
-        sync_roles(d.state, admin)
+        sync_roles(d.state, pg["sync"])
 
 
 def test_role_names_are_strict():
@@ -119,3 +123,45 @@ def test_role_names_are_strict():
 def test_gateway_cannot_read_tables_directly(pg):
     with psycopg.connect(pg["gateway"], autocommit=True) as c, pytest.raises(psycopg.errors.InsufficientPrivilege):
         c.execute("SELECT count(*) FROM wh.service_request")
+
+
+def test_sync_role_is_least_privilege(pg):
+    """Reviewed bug: role sync ran inside the serving processes with the superuser DSN."""
+    with psycopg.connect(pg["admin"], autocommit=True) as c:
+        attrs = c.execute("SELECT rolsuper, rolbypassrls, rolcreatedb, rolinherit FROM pg_roles "
+                          "WHERE rolname = 'copilot_sync'").fetchone()
+        sets = c.execute("SELECT count(*) FROM pg_auth_members m JOIN pg_roles g ON g.oid = m.member "
+                         "WHERE g.rolname = 'copilot_sync' AND (m.set_option OR m.inherit_option)").fetchone()
+    assert attrs == (False, False, False, False) and sets == (0,)
+    with psycopg.connect(pg["sync"], autocommit=True) as c:
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            c.execute("SELECT count(*) FROM wh.service_request")
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            c.execute("SET ROLE cu_maria")
+
+
+def test_removed_user_loses_mapping(env, pg):
+    """Reviewed bug: a user removed from the directory kept their role-table rows forever."""
+    d, wh, _ = env
+    st = Directory.from_config().state
+    before = wh.query("maria", {"CDOT"}, PROBES[1]).rows
+    st.users = {k: v for k, v in st.users.items() if k != "maria"}
+    try:
+        sync_roles(st, pg["sync"])
+        assert before != [(0,)] and wh.query("maria", {"CDOT"}, PROBES[1]).rows == [(0,)]
+    finally:
+        sync_roles(d.state, pg["sync"])
+
+
+def test_new_user_role_created_by_sync_role(env, pg):
+    d, wh, _ = env
+    st = Directory.from_config().state
+    st.users = {**st.users, "zz_new": {**st.users["maria"], "user_id": "zz_new"}}
+    try:
+        sync_roles(st, pg["sync"])
+        with psycopg.connect(pg["admin"], autocommit=True) as c:
+            assert c.execute("SELECT 1 FROM pg_roles WHERE rolname = 'cu_zz_new'").fetchone()
+    finally:
+        sync_roles(d.state, pg["sync"])
+        with psycopg.connect(pg["admin"], autocommit=True) as c:
+            c.execute("DROP ROLE IF EXISTS cu_zz_new")

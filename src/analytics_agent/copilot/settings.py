@@ -21,5 +21,6 @@ WINDOW_START = "2024-11-01"
 WINDOW_END = "2026-11-04"  # exclusive; the source build's latest observation is 2026-11-03
 
 PG_ADMIN_DSN = os.environ.get("AA_PG_ADMIN_DSN", "host=localhost port=5433 user=postgres dbname=copilot")
+PG_SYNC_DSN = os.environ.get("AA_PG_SYNC_DSN", "host=localhost port=5433 user=copilot_sync dbname=copilot")
 PG_GATEWAY_DSN = os.environ.get("AA_PG_DSN", "host=localhost port=5433 user=copilot_gateway dbname=copilot")
 PG_BIN = Path(os.environ.get("AA_PG_BIN", "/opt/homebrew/opt/postgresql@16/bin"))

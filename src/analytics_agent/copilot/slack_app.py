@@ -322,7 +322,8 @@ def main() -> None:  # pragma: no cover - needs the owner's Slack app tokens
                          "`make slack-live` reads them from the keychain")
     client = WebClient(token=bot_token)
     team = client.auth_test()["team_id"]
-    dep = build_deployment()
+    # role-table sync is a separate job (`make pg-sync`, copilot_sync role); serving holds only the gateway DSN
+    dep = build_deployment(wh_sync=False)
     local = os.environ.get("AA_LOCAL_IDENTITY", "")
     if local and Path(local).exists():
         for line in apply_local_identity(dep.directory, Path(local)):

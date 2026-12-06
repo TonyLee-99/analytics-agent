@@ -6,6 +6,10 @@ Roles
 - cu_<user>       NOLOGIN, one per directory user, member of copilot_users
 - copilot_gateway LOGIN, NOINHERIT, no privileges of its own; member of every cu_<user> WITH INHERIT FALSE,
                   SET TRUE, so all it can do is `SET LOCAL ROLE cu_<user>` inside a transaction
+- copilot_sync    LOGIN, NOINHERIT, CREATEROLE only: writes acl.role_departments / acl.sync_state and creates
+                  cu_<user> roles. It cannot read wh.*, cannot SET ROLE to a user role, and is not a superuser.
+                  The serving processes never hold it: `python -m analytics_agent.copilot.warehouse sync`
+                  (`make pg-sync`) runs the directory -> role-table sync as its own job.
 
 Policy on wh.service_request (one permissive policy, SELECT only):
     dept_code IN (rows of acl.role_departments where role_name = current_user)   -- synced entitlements
@@ -32,7 +36,7 @@ from psycopg import sql as psql
 from sqlglot import exp
 
 from analytics_agent.copilot.identity import DirectoryReplica, DirState
-from analytics_agent.copilot.settings import PG_ADMIN_DSN, PG_GATEWAY_DSN
+from analytics_agent.copilot.settings import PG_ADMIN_DSN, PG_GATEWAY_DSN, PG_SYNC_DSN
 from analytics_agent.copilot.sqlguard import ALLOWED_RELATIONS
 
 ROLE_RE = re.compile(r"^[a-z][a-z0-9_]{0,39}$")
@@ -46,7 +50,20 @@ DO $$ BEGIN
     CREATE ROLE copilot_gateway LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS NOREPLICATION;
   END IF;
 END $$;
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'copilot_sync') THEN
+    CREATE ROLE copilot_sync LOGIN NOINHERIT NOSUPERUSER NOCREATEDB CREATEROLE NOBYPASSRLS NOREPLICATION;
+  END IF;
+END $$;
 ALTER ROLE copilot_gateway NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS NOREPLICATION;
+ALTER ROLE copilot_sync NOINHERIT NOSUPERUSER NOCREATEDB CREATEROLE NOBYPASSRLS NOREPLICATION;
+-- the sync job may hand out copilot_users and gateway membership, but holds neither itself
+GRANT copilot_users TO copilot_sync WITH ADMIN TRUE, INHERIT FALSE, SET FALSE;
+DO $$ DECLARE r record; BEGIN
+  FOR r IN SELECT rolname FROM pg_roles WHERE rolname LIKE 'cu\\_%' LOOP
+    EXECUTE format('GRANT %I TO copilot_sync WITH ADMIN TRUE, INHERIT FALSE, SET FALSE', r.rolname);
+  END LOOP;
+END $$;
 ALTER ROLE copilot_gateway SET statement_timeout = '20s';
 REVOKE ALL ON SCHEMA public FROM PUBLIC;
 -- set_config() could rewrite app.live_depts or the role from inside a SELECT; SET statements are not
@@ -75,10 +92,15 @@ REVOKE ALL ON ALL TABLES IN SCHEMA acl FROM PUBLIC;
 GRANT USAGE ON SCHEMA wh, acl TO copilot_users;
 GRANT SELECT ON wh.service_request, wh.department, wh.community_area, wh.request_benchmark TO copilot_users;
 GRANT SELECT ON acl.role_departments TO copilot_users;
+GRANT USAGE ON SCHEMA acl TO copilot_sync;
+GRANT SELECT, INSERT, DELETE ON acl.role_departments TO copilot_sync;
+GRANT SELECT, INSERT, UPDATE ON acl.sync_state TO copilot_sync;
 
 ALTER TABLE acl.role_departments ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS own_mapping ON acl.role_departments;
 CREATE POLICY own_mapping ON acl.role_departments FOR SELECT TO copilot_users USING (role_name = current_user);
+DROP POLICY IF EXISTS sync_writes ON acl.role_departments;
+CREATE POLICY sync_writes ON acl.role_departments FOR ALL TO copilot_sync USING (true) WITH CHECK (true);
 
 ALTER TABLE wh.service_request ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS dept_read ON wh.service_request;
@@ -101,11 +123,17 @@ def setup_security(admin_dsn: str = PG_ADMIN_DSN) -> None:
         c.execute(SECURITY_SQL)
 
 
-def sync_roles(state: DirState, admin_dsn: str = PG_ADMIN_DSN) -> int:
-    """Make acl.role_departments match `state` (a directory replica). Returns rows written."""
+def sync_roles(state: DirState, dsn: str = PG_SYNC_DSN) -> int:
+    """Make acl.role_departments match `state` (a directory replica). Returns rows written.
+
+    Runs as copilot_sync. Roles whose user left the directory keep no mapping rows, so the policy gives them
+    nothing even if a caller still sends live departments for them."""
     n = 0
-    with psycopg.connect(admin_dsn) as c:
+    with psycopg.connect(dsn) as c:
         existing = {r[0] for r in c.execute("SELECT rolname FROM pg_roles WHERE rolname LIKE 'cu\\_%'")}
+        wanted = {role_name(uid) for uid in state.users}
+        for r in sorted(existing - wanted):
+            c.execute("DELETE FROM acl.role_departments WHERE role_name = %s", (r,))
         for uid in sorted(state.users):
             r = role_name(uid)
             if r not in existing:
@@ -126,15 +154,15 @@ def sync_roles(state: DirState, admin_dsn: str = PG_ADMIN_DSN) -> int:
 class WarehouseSync:
     """Lagged directory -> Postgres role-table sync (the SQL side's own replica)."""
 
-    def __init__(self, replica: DirectoryReplica, admin_dsn: str = PG_ADMIN_DSN):
+    def __init__(self, replica: DirectoryReplica, dsn: str = PG_SYNC_DSN):
         self.replica = replica
-        self.admin_dsn = admin_dsn
+        self.dsn = dsn
         self.synced_version = -1
 
     def sync(self, now: float | None = None) -> bool:
         self.replica.sync(now)
         if self.replica.state.version != self.synced_version:
-            sync_roles(self.replica.state, self.admin_dsn)
+            sync_roles(self.replica.state, self.dsn)
             self.synced_version = self.replica.state.version
             return True
         return False
@@ -262,3 +290,23 @@ def relations_ok(admin_dsn: str = PG_ADMIN_DSN) -> dict[str, Any]:
             "gateway_table_privileges": [r[0] for r in gw_privs], "policies": policies, "rls": dict(rls),
             "user_relations": sorted(r[0] for r in user_grants), "gateway_memberships": memberships,
             "allowlist": sorted(ALLOWED_RELATIONS)}
+
+
+def main(argv: list[str] | None = None) -> int:
+    """`python -m analytics_agent.copilot.warehouse sync`: one directory -> role-table sync as copilot_sync."""
+    import argparse
+
+    from analytics_agent.copilot.identity import Directory
+
+    ap = argparse.ArgumentParser()
+    ap.add_argument("command", choices=["sync"])
+    ap.add_argument("--dsn", default=PG_SYNC_DSN)
+    a = ap.parse_args(argv)
+    st = Directory.from_config().state
+    print(f"synced {sync_roles(st, a.dsn)} role-department rows for {len(st.users)} users "
+          f"(directory version {st.version})")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
