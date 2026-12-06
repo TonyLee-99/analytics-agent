@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import re
 import threading
+from collections import OrderedDict
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -35,11 +36,12 @@ class CacheEntry:
 
 
 class AnswerCache:
-    def __init__(self, directory: Directory, source: DocSource, policy_version: str):
+    def __init__(self, directory: Directory, source: DocSource, policy_version: str, max_entries: int = 5000):
         self.directory = directory
         self.source = source
         self.policy_version = policy_version
-        self.entries: dict[tuple[str, str], CacheEntry] = {}
+        self.max_entries = max_entries  # LRU bound: memory stays flat however many distinct questions arrive
+        self.entries: OrderedDict[tuple[str, str], CacheEntry] = OrderedDict()
         self.stats = {"hits": 0, "misses": 0, "evicted_on_read": 0, "evicted_on_event": 0}
         self._lock = threading.Lock()
         directory.listeners.append(self._on_directory_event)
@@ -58,6 +60,7 @@ class AnswerCache:
                 self.stats["misses"] += 1
                 return None
             self.stats["hits"] += 1
+            self.entries.move_to_end(k)
             return e
 
     def _still_valid(self, e: CacheEntry) -> bool:
@@ -73,7 +76,12 @@ class AnswerCache:
 
     def put(self, e: CacheEntry) -> None:
         with self._lock:
-            self.entries[(e.user_id, normalise(e.question))] = e
+            k = (e.user_id, normalise(e.question))
+            self.entries[k] = e
+            self.entries.move_to_end(k)
+            while len(self.entries) > self.max_entries:
+                self.entries.popitem(last=False)
+                self.stats["evicted_lru"] = self.stats.get("evicted_lru", 0) + 1
 
     def _evict(self, pred) -> int:
         with self._lock:
@@ -92,4 +100,5 @@ class AnswerCache:
         self._evict(lambda e: doc_id in e.doc_versions)
 
     def entries_for_doc(self, doc_id: str) -> list[CacheEntry]:
-        return [e for e in self.entries.values() if doc_id in e.doc_versions]
+        with self._lock:
+            return [e for e in self.entries.values() if doc_id in e.doc_versions]

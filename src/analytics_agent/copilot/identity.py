@@ -12,6 +12,7 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
+import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -119,6 +120,8 @@ class Directory:
         self.state = DirState()
         self.log_path = log_path
         self.listeners: list[Callable[[dict[str, Any]], None]] = []
+        # one writer at a time: version numbers stay unique and contiguous, state and log stay in event order
+        self._lock = threading.RLock()
 
     @classmethod
     def from_config(cls, path: Path = CONFIG / "org.yaml", clock: Callable[[], float] = time.time) -> Directory:
@@ -136,15 +139,16 @@ class Directory:
         return d
 
     def emit(self, type_: str, payload: dict[str, Any]) -> dict[str, Any]:
-        ev = {"version": len(self.events) + 1, "ts": self.clock(), "type": type_, "payload": payload}
-        self.events.append(ev)
-        self.state.apply(ev)
-        if self.log_path:
-            with open(self.log_path, "a") as f:
-                f.write(json.dumps(ev) + "\n")
-        for fn in self.listeners:
-            fn(ev)
-        return ev
+        with self._lock:
+            ev = {"version": len(self.events) + 1, "ts": self.clock(), "type": type_, "payload": payload}
+            self.events.append(ev)
+            self.state.apply(ev)
+            if self.log_path:
+                with open(self.log_path, "a") as f:
+                    f.write(json.dumps(ev) + "\n")
+            for fn in list(self.listeners):
+                fn(ev)
+            return ev
 
     # convenience mutators used by scenarios and tests
     def remove_member(self, group: str, member: str) -> dict[str, Any]:

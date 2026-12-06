@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import threading
 from collections import OrderedDict
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -50,17 +51,20 @@ class _BM25Cache:
     def __init__(self, size: int = 64):
         self.size = size
         self.data: OrderedDict[str, BM25Okapi] = OrderedDict()
+        self._lock = threading.Lock()  # OrderedDict reordering is not thread-safe; the build runs unlocked
 
     def get(self, ids: list[str], chunks: dict[str, Chunk]) -> BM25Okapi:
         # key on content, not ids: an update or deletion changes the key, so stale statistics are never reused
         k = hashlib.sha256("\n".join(f"{i}:{chunks[i].text_hash}" for i in ids).encode()).hexdigest()
-        if k in self.data:
-            self.data.move_to_end(k)
-            return self.data[k]
+        with self._lock:
+            if k in self.data:
+                self.data.move_to_end(k)
+                return self.data[k]
         bm = BM25Okapi([tokenize(chunks[i].title + " " + chunks[i].text) for i in ids])
-        self.data[k] = bm
-        if len(self.data) > self.size:
-            self.data.popitem(last=False)
+        with self._lock:
+            self.data[k] = bm
+            while len(self.data) > self.size:
+                self.data.popitem(last=False)
         return bm
 
 

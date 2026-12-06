@@ -12,9 +12,10 @@ from __future__ import annotations
 
 import fnmatch
 import json
+import threading
 import time
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -67,6 +68,7 @@ class DocSource:
         self.events: list[dict[str, Any]] = []
         self.docs: dict[str, Doc] = {}
         self.listeners: list[Callable[[dict[str, Any]], None]] = []
+        self._lock = threading.RLock()  # writers serialised; readers see whole Doc objects (swapped, not mutated)
 
     @classmethod
     def from_corpus(cls, corpus: Path = CORPUS, rules: dict[str, Any] | None = None,
@@ -83,28 +85,31 @@ class DocSource:
     def _emit(self, type_: str, payload: dict[str, Any]) -> dict[str, Any]:
         ev = {"seq": len(self.events) + 1, "ts": self.clock(), "type": type_, "payload": payload}
         self.events.append(ev)
-        for fn in self.listeners:
+        for fn in list(self.listeners):
             fn(ev)
         return ev
 
     def upsert(self, doc_id: str, title: str, url: str, text: str, acl: frozenset[str], source_type: str = "",
                meta: dict[str, Any] | None = None) -> Doc:
-        prev = self.docs.get(doc_id)
-        doc = Doc(doc_id, title, url, text, frozenset(acl), (prev.version + 1) if prev else 1, source_type,
-                  meta or {})
-        self.docs[doc_id] = doc
-        self._emit("doc_upsert", {"doc_id": doc_id, "version": doc.version})
-        return doc
+        with self._lock:
+            prev = self.docs.get(doc_id)
+            doc = Doc(doc_id, title, url, text, frozenset(acl), (prev.version + 1) if prev else 1, source_type,
+                      meta or {})
+            self.docs[doc_id] = doc
+            self._emit("doc_upsert", {"doc_id": doc_id, "version": doc.version})
+            return doc
 
     def set_acl(self, doc_id: str, acl: frozenset[str]) -> None:
-        d = self.docs[doc_id]
-        d.acl = frozenset(acl)
-        d.version += 1
-        self._emit("acl_change", {"doc_id": doc_id, "version": d.version, "acl": sorted(acl)})
+        with self._lock:
+            d = self.docs[doc_id]
+            d = replace(d, acl=frozenset(acl), version=d.version + 1)  # new object: a reader never sees acl/version half-set
+            self.docs[doc_id] = d
+            self._emit("acl_change", {"doc_id": doc_id, "version": d.version, "acl": sorted(acl)})
 
     def delete(self, doc_id: str) -> None:
-        self.docs.pop(doc_id)
-        self._emit("doc_delete", {"doc_id": doc_id})
+        with self._lock:
+            self.docs.pop(doc_id)
+            self._emit("doc_delete", {"doc_id": doc_id})
 
     # --- live authority checks (used by the query-time recheck and delivery-time reauthorisation)
     def live_acl(self, doc_id: str) -> frozenset[str] | None:
